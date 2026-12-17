@@ -1,8 +1,8 @@
 # Skydeck
 
-**Trợ lý điều khiển máy Mac bằng giọng nói.** Bạn nói (hoặc gõ) điều cần làm, Skydeck nhìn màn hình, rồi tự mở app, bấm, gõ, cuộn, kéo thả, và ghi chú lên màn hình cho bạn.
+**A voice-driven copilot for your Mac.** Say (or type) what you want done. Skydeck looks at the screen and does it: opens apps, clicks, types, scrolls, drags, and leaves notes on screen to show you things.
 
-Viết bằng Rust, giao diện native SwiftUI kiểu Liquid Glass. Phần Live chạy trên **OpenAI Realtime** hoặc **Gemini Live**. Bộ thao tác bám theo Skydive của OpenAI.
+The core is written in Rust, with a native SwiftUI interface in the Liquid Glass style. Live mode runs on **OpenAI Realtime** or **Gemini Live**. The action set follows OpenAI's Skydive.
 
 ![macOS 14+](https://img.shields.io/badge/macOS-14%2B-black?logo=apple)
 ![Rust](https://img.shields.io/badge/Rust-2024-orange?logo=rust)
@@ -10,164 +10,166 @@ Viết bằng Rust, giao diện native SwiftUI kiểu Liquid Glass. Phần Live 
 ![Version](https://img.shields.io/badge/version-0.5.0-blue)
 
 <p align="center">
-  <img src="docs/composer.png" width="560" alt="Thanh lệnh Skydeck">
+  <img src="docs/composer.png" width="560" alt="Skydeck command bar">
 </p>
 <p align="center">
-  <img src="docs/settings.png" width="720" alt="Cửa sổ Cài đặt">
+  <img src="docs/settings.png" width="720" alt="Settings window">
 </p>
+
+> The app's interface is in Vietnamese. Voice commands work in Vietnamese or English.
 
 ---
 
-## Mục lục
+## Contents
 
-- [Tính năng](#tính-năng)
-- [Bắt đầu nhanh](#bắt-đầu-nhanh)
-- [Thiết lập key và quyền](#thiết-lập-key-và-quyền)
-- [Cách dùng](#cách-dùng)
-- [Bộ thao tác](#bộ-thao-tác)
-- [Kiến trúc](#kiến-trúc)
-- [Bảo mật và dữ liệu](#bảo-mật-và-dữ-liệu)
-- [Hiệu năng và chi phí](#hiệu-năng-và-chi-phí)
-- [Chẩn đoán](#chẩn-đoán)
-- [Phát triển](#phát-triển)
-- [Hạn chế đã biết](#hạn-chế-đã-biết)
-- [Giấy phép](#giấy-phép)
+- [Features](#features)
+- [Quick start](#quick-start)
+- [Keys and permissions](#keys-and-permissions)
+- [Usage](#usage)
+- [Actions](#actions)
+- [Architecture](#architecture)
+- [Security and data](#security-and-data)
+- [Performance and cost](#performance-and-cost)
+- [Troubleshooting](#troubleshooting)
+- [Development](#development)
+- [Known limitations](#known-limitations)
+- [License](#license)
 
-## Tính năng
+## Features
 
 | | |
 |---|---|
-| 🎙️ **Live** | Nói tự nhiên bằng tiếng Việt hoặc tiếng Anh. Model vừa nghe vừa nhìn màn hình rồi thao tác. |
-| 🖱️ **Thao tác đầy đủ** | Click (trái, phải, giữa, 1–3 lần), hover, cuộn dọc và ngang, kéo thả và resize cửa sổ, giữ phím, phím tắt, gõ tiếng Việt có dấu, phím hệ thống (Spotlight, Mission Control…). |
-| 🎯 **Click chính xác** | Toạ độ của model được căn lại về đúng nút theo tên, qua Accessibility, rồi OCR Vision. |
-| ✋ **Xác nhận trước việc quan trọng** | Trước khi gửi, xoá hay mua, Skydeck hiện thẻ đếm ngược: **Tab** để làm ngay, **Esc** để huỷ. |
-| ✏️ **Ghi chú lên màn hình** | Model có thể khoanh, gạch chân, hoặc để lại ghi chú để chỉ cho bạn thấy. |
-| 🪟 **Giao diện glass** | Thanh lệnh nổi, orb phản ứng theo giọng nói, con trỏ AI bay tới điểm bấm, viền sáng quanh màn hình khi đang làm việc. |
-| ⚙️ **Cửa sổ Cài đặt** | Danh sách "Sẵn sàng", chọn engine, quản lý key, quyền, phím tắt và nhật ký ở một chỗ. |
-| 🪶 **Nhẹ** | Lúc rảnh gần 0% CPU. Hiệu ứng vẽ bằng GPU. Token mỗi lần model trả lời giữ ổn định suốt phiên. |
+| 🎙️ **Live** | Speak naturally. The model listens and watches the screen, then acts. |
+| 🖱️ **Full input control** | Click (left, right, middle; single, double, triple), hover, vertical and horizontal scroll, drag and drop, window resize, held keys, shortcuts, Unicode typing with Vietnamese diacritics, and system actions such as Spotlight and Mission Control. |
+| 🎯 **Accurate clicks** | Model coordinates snap to the named control via Accessibility, then OCR (Vision). |
+| ✋ **Confirm before it matters** | Before sending, deleting or buying, Skydeck shows a countdown: **Tab** acts now, **Esc** cancels. |
+| ✏️ **On-screen ink** | The model can circle, underline, or leave a note to point things out. |
+| 🪟 **Glass interface** | A floating command bar, an orb that reacts to your voice, an agent cursor that flies to each click, and a glowing screen edge while it works. |
+| ⚙️ **Settings window** | A readiness checklist, plus engine choice, API keys, permissions, shortcuts and logs in one place. |
+| 🪶 **Lightweight** | About 0% CPU when idle. Effects render on the GPU. Tokens per reply stay flat for the whole session. |
 
-## Bắt đầu nhanh
+## Quick start
 
-Cần **macOS 14+**, [Rust](https://rustup.rs) và Xcode Command Line Tools (`xcode-select --install`).
+You need **macOS 14+**, [Rust](https://rustup.rs) and the Xcode Command Line Tools (`xcode-select --install`).
 
 ```sh
 git clone https://github.com/haonguyenstech/skydeck.git
 cd skydeck
-./scripts/package-macos.sh      # build release và đóng gói dist/Skydeck.app
+./scripts/package-macos.sh      # release build, packaged as dist/Skydeck.app
 open dist/Skydeck.app
 ```
 
-Thanh lệnh hiện ở mép trên màn hình. Bấm **⚙** (hoặc **⌘,**) để mở Cài đặt và làm theo danh sách **Sẵn sàng**.
+The command bar appears at the top of the screen. Click **⚙** (or press **⌘,**) to open Settings, and work through the **Readiness** checklist.
 
-> Script đóng gói tự ký app bằng chứng chỉ Apple Development hoặc Developer ID nếu Keychain có đúng một chứng chỉ. Đặt `SKYDECK_SIGN_IDENTITY` để chọn chứng chỉ khác. Nên ký bằng chứng chỉ cố định: macOS gắn quyền (Ghi màn hình, Trợ năng) và mục Keychain theo chữ ký, nên ký ad hoc thì mỗi lần build lại có thể phải cấp quyền lại.
+> The packaging script signs the app with your Apple Development or Developer ID certificate when exactly one is in the Keychain. Set `SKYDECK_SIGN_IDENTITY` to pick another one. Use a stable certificate: macOS ties privacy permissions (Screen Recording, Accessibility) and Keychain access to the signature, so with ad-hoc signing every rebuild may have to be granted again.
 
-## Thiết lập key và quyền
+## Keys and permissions
 
-### Key API
+### API keys
 
-Mở **Cài đặt → Khoá API**, dán key rồi bấm **Lưu**. Skydeck kiểm tra key ngay sau khi lưu.
+Open **Settings → API keys** (*Khoá API*), paste a key and click **Save**. Skydeck tests the key right after saving it.
 
-| Engine | Dùng cho | Lấy key |
+| Engine | Used for | Get a key |
 |---|---|---|
-| **OpenAI** | Live · OpenAI Realtime (mặc định) | [platform.openai.com/api-keys](https://platform.openai.com/api-keys) |
+| **OpenAI** | Live · OpenAI Realtime (default) | [platform.openai.com/api-keys](https://platform.openai.com/api-keys) |
 | **Gemini** | Live · Gemini Live | [aistudio.google.com/apikey](https://aistudio.google.com/apikey) |
-| **DeepSeek** | Chế độ Cục bộ (gõ lệnh) | [platform.deepseek.com/api_keys](https://platform.deepseek.com/api_keys) |
+| **DeepSeek** | Local mode (typed commands) | [platform.deepseek.com/api_keys](https://platform.deepseek.com/api_keys) |
 
-Skydeck tìm key theo thứ tự:
+Skydeck looks for a key in this order:
 
-1. Key đã lưu trong Cài đặt: mục Keychain `skydeck-openai`, `skydeck-gemini`, `skydeck-deepseek`.
-2. Biến môi trường `OPENAI_API_KEY`, `GEMINI_API_KEY`, `DEEPSEEK_API_KEY`.
-3. Mục Keychain có sẵn trên máy: `openai`, `gemini`, `deepseek`. Skydeck chỉ đọc, không ghi đè các mục này.
+1. The key saved in Settings, stored in the Keychain items `skydeck-openai`, `skydeck-gemini` and `skydeck-deepseek`.
+2. The environment variables `OPENAI_API_KEY`, `GEMINI_API_KEY` and `DEEPSEEK_API_KEY`.
+3. Existing Keychain items named `openai`, `gemini` or `deepseek`. Skydeck only reads these and never overwrites them.
 
-Ô key hiện sẵn key đang dùng ở dạng ẩn. Bấm 👁 để xem, ⧉ để sao chép.
+The key field shows the key currently in use, masked. 👁 reveals it and ⧉ copies it.
 
-### Quyền macOS
+### macOS permissions
 
-| Quyền | Để làm gì |
+| Permission | Needed to |
 |---|---|
-| **Ghi màn hình** | Live nhìn thấy màn hình |
-| **Trợ năng** | Bấm, gõ, kéo thả, đọc tên nút |
-| **Micro** | Nói lệnh |
+| **Screen Recording** | Let Live see the screen |
+| **Accessibility** | Click, type, drag and read control names |
+| **Microphone** | Hear spoken commands |
 
-**Cài đặt → Quyền** có nút cấp từng quyền và lối tắt mở System Settings. Trạng thái tự cập nhật sau khi bạn bật.
+**Settings → Permissions** (*Quyền*) has a button to request each permission and a shortcut to the matching System Settings pane. The status updates as soon as you grant a permission.
 
-## Cách dùng
+## Usage
 
-1. Nhấn **⌥Space** để mở thanh lệnh.
-2. Bấm nút sóng âm để bắt đầu **Live**, rồi nói. Hoặc gõ lệnh và nhấn **Return**.
-3. Nhấn **Esc** hoặc **⌘⇧.** để dừng bất cứ lúc nào.
+1. Press **⌥Space** to show the command bar.
+2. Click the waveform button to start **Live**, then speak. Or type a command and press **Return**.
+3. Press **Esc** or **⌘⇧.** to stop at any time.
 
-Ví dụ:
+Examples:
 
-- *"Mở Calculator rồi tính 12 nhân 7"*
-- *"Mở Teams, vào lịch, cuộn xuống tìm cuộc họp Weekly Meeting"*
-- *"Kéo góc cửa sổ này cho to ra"*
-- *"Giữ Shift rồi chọn ba file đầu tiên"*
-- *"Khoanh nút Gửi giúp tôi"*
-- *"Gõ: Chào cả nhà, mai họp lúc 9 giờ nhé"*
+- *"Open Calculator and work out 12 times 7"*
+- *"Open Teams, go to the calendar and scroll down to find the Weekly Meeting"*
+- *"Drag the corner of this window to make it bigger"*
+- *"Hold Shift and select the first three files"*
+- *"Circle the Send button for me"*
+- *"Type: Hi all, the meeting is at 9 tomorrow"*
 
-### Phím tắt
+### Shortcuts
 
-| Phím | Tác dụng |
+| Keys | Action |
 |---|---|
-| **⌥ Space** | Mở / ẩn thanh lệnh (mọi nơi) |
-| **⌘ ⇧ .** | Dừng Live hoặc thao tác đang chạy (mọi nơi) |
-| **Esc** | Dừng thao tác / ẩn thanh lệnh |
-| **⌘ ,** | Mở Cài đặt |
-| **Tab** / **Esc** | Làm ngay / huỷ khi đang có thẻ xác nhận |
+| **⌥ Space** | Show or hide the command bar (anywhere) |
+| **⌘ ⇧ .** | Stop Live or the running action (anywhere) |
+| **Esc** | Stop the action, or hide the command bar |
+| **⌘ ,** | Open Settings |
+| **Tab** / **Esc** | Act now / cancel while a confirm countdown is showing |
 
-### Hai chế độ
+### Two modes
 
-- **Live:** nghe và nhìn màn hình liên tục, làm được việc nhiều bước. Engine là OpenAI Realtime (`gpt-realtime-2.1`, đổi bằng `SKYDECK_OPENAI_MODEL`) hoặc Gemini Live.
-- **Cục bộ:** gõ lệnh ngắn, DeepSeek lập kế hoạch; nhận giọng nói bằng Apple Speech. Phù hợp với các lệnh đơn giản như mở app hay xem cuộc họp kế tiếp.
+- **Live** listens and watches continuously, and can carry out multi-step tasks. The engine is OpenAI Realtime (`gpt-realtime-2.1`; override with `SKYDECK_OPENAI_MODEL`) or Gemini Live.
+- **Local** (*Cục bộ*) takes short typed commands and plans them with DeepSeek; speech goes through Apple Speech. Use it for simple commands such as opening an app or checking your next meeting.
 
-## Bộ thao tác
+## Actions
 
-Model gọi tool `desktop`. Toạ độ tính trên ảnh màn hình: Gemini dùng thang 0–1000, OpenAI dùng pixel của ảnh (Skydeck tự quy đổi).
+The model calls a single `desktop` tool. Coordinates refer to the screenshot: Gemini uses a 0–1000 scale, OpenAI uses screenshot pixels, and Skydeck converts between them.
 
-| Thao tác | Ý nghĩa | Tương ứng Skydive |
+| Action | What it does | Skydive equivalent |
 |---|---|---|
-| `open_app` | Mở app theo tên | — |
-| `click` (`button`, `count`) · `double_click` · `right_click` | Bấm chuột | `click [BUTTON]` |
-| `move` | Đưa chuột tới (hover) | `move X,Y` |
-| `scroll` (`dy`, `dx`) · `scroll_up` · `scroll_down` | Cuộn; `dy` dương là cuộn lên | `scroll DY,DX` |
-| `drag` (`to_x`, `to_y`) | Kéo thả, resize, chọn vùng | `drag` + `move` + `release` |
-| `mouse_down` → `move` → `mouse_up` | Kéo nhiều chặng | `drag BUTTON` |
-| `hold_key` · `release` | Giữ phím (shift, cmd…) / thả tất cả | `hold` · `release` |
-| `type_text` | Gõ chữ, có dấu tiếng Việt | `text` |
-| `key` | Một phím hoặc phím tắt (`cmd+t`, `return`) | `KEY` |
-| `system` | spotlight, mission_control, app_windows, show_desktop, space_left/right, launchpad | phím hệ thống |
-| `wait` | Chờ tối đa 5 giây | `sleep` / `wait` |
-| `confirm` | Đếm ngược trước thao tác quan trọng | `confirm` |
-| `annotate` · `draw` · `clear_ink` | Ghi chú, nét vẽ, xoá ink | `text1` · `pen` · `clear` |
-| `teams_calendar` | Mở tab Calendar trong Microsoft Teams | — |
+| `open_app` | Open an app by name | — |
+| `click` (`button`, `count`) · `double_click` · `right_click` | Mouse click | `click [BUTTON]` |
+| `move` | Hover | `move X,Y` |
+| `scroll` (`dy`, `dx`) · `scroll_up` · `scroll_down` | Scroll; positive `dy` scrolls up | `scroll DY,DX` |
+| `drag` (`to_x`, `to_y`) | Drag and drop, resize, select a region | `drag` + `move` + `release` |
+| `mouse_down` → `move` → `mouse_up` | Multi-leg drag | `drag BUTTON` |
+| `hold_key` · `release` | Hold keys (shift, cmd…) / release everything | `hold` · `release` |
+| `type_text` | Type text, Unicode included | `text` |
+| `key` | A key or shortcut (`cmd+t`, `return`) | `KEY` |
+| `system` | spotlight, mission_control, app_windows, show_desktop, space_left/right, launchpad | symbolic hotkeys |
+| `wait` | Wait up to 5 seconds | `sleep` / `wait` |
+| `confirm` | Countdown before a consequential action | `confirm` |
+| `annotate` · `draw` · `clear_ink` | Note, pen stroke, clear all ink | `text1` · `pen` · `clear` |
+| `teams_calendar` | Open the Calendar tab in Microsoft Teams | — |
 
-Cách Skydeck làm cho thao tác chính xác và an toàn:
+How Skydeck keeps actions accurate and safe:
 
-- **Căn click theo tên:** Skydeck tìm phần tử Accessibility khớp nhãn model đưa ra, kể cả tên dài trong app web như sự kiện lịch Teams, rồi bấm vào tâm phần tử. Không tìm được thì dùng OCR Vision, cuối cùng mới dùng toạ độ của model.
-- **Hover và kéo thật:** con trỏ đi qua các điểm trung gian, nên app nhận đủ sự kiện hover và kéo. Nhờ vậy resize hay di chuyển cửa sổ đều chạy.
-- **Không kẹt phím:** phím và nút chuột đang giữ được thả hết khi dừng phiên.
-- **Thao tác nhạy cảm** (gửi, xoá, mua, tham gia, phê duyệt) chỉ được bấm sau một lần `confirm` còn hiệu lực trong 30 giây.
-- **Bộ gõ tiếng Việt** (XKey, EVKey, OpenKey, Unikey…): khi phát hiện, `type_text` dán qua clipboard rồi trả lại nội dung clipboard cũ.
-- **Nhiều màn hình:** luồng chia sẻ bám theo màn hình đang có app được focus.
+- **Clicks snap to named controls.** Skydeck finds the Accessibility element that matches the model's label, including long names in web apps such as Teams calendar events, and clicks its center. If none matches, it tries OCR, and only then uses the model's raw coordinates.
+- **Hover and drag are real.** The pointer travels through intermediate points, so apps receive proper hover and drag events. That is why window resizing and moving work.
+- **No stuck keys.** Keys and mouse buttons held by the model are all released when the session stops.
+- **Sensitive clicks** (send, delete, buy, join, approve) are only allowed within 30 seconds of a successful `confirm`.
+- **Vietnamese input methods** (XKey, EVKey, OpenKey, Unikey…) rewrite synthetic keystrokes. When one is detected, `type_text` pastes through the clipboard and then restores the previous clipboard contents.
+- **Multiple displays.** The shared stream follows the display that holds the focused app.
 
-## Kiến trúc
+## Architecture
 
 ```mermaid
 flowchart LR
     subgraph Swift["native/ (Swift, dylib)"]
-        UI["Glass.swift<br/>thanh lệnh · Cài đặt · overlay · ink"]
+        UI["Glass.swift<br/>command bar · settings · overlay · ink"]
         CAP["LiveCapture.swift<br/>ScreenCaptureKit · mic"]
         BR["Bridge.swift<br/>Accessibility · OCR · Keychain"]
     end
     subgraph Rust["src/ (Rust)"]
         SH["shell.rs<br/>controller"]
-        LV["live.rs<br/>phiên Live · tool desktop"]
+        LV["live.rs<br/>Live session · desktop tool"]
         RT["openai_rt.rs<br/>OpenAI Realtime adapter"]
         IN["mouse.rs · keyboard.rs<br/>CGEvent"]
         KY["keys.rs · trace.rs"]
     end
-    UI <-- "JSON intent / state" --> SH
+    UI <-- "JSON intents / state" --> SH
     SH --> LV
     CAP --> LV
     LV <-- "WebSocket" --> API(("OpenAI Realtime<br/>Gemini Live"))
@@ -176,74 +178,75 @@ flowchart LR
     LV --> BR
 ```
 
-| Đường dẫn | Vai trò |
+| Path | Role |
 |---|---|
-| `src/shell.rs` | Controller của giao diện glass: nhận intent từ Swift, đẩy state JSON về |
-| `src/live.rs` | Phiên Live, tool `desktop`, quy tắc an toàn, các bước Teams |
-| `src/openai_rt.rs` | Chuyển giao thức Gemini ⇄ OpenAI Realtime, cắt bớt hội thoại cũ |
-| `src/mouse.rs`, `src/keyboard.rs` | Sự kiện chuột/phím (hover, kéo, cuộn, giữ phím) |
-| `src/keys.rs` | Tìm key, kiểm tra key |
-| `src/trace.rs` | Ghi nhật ký phiên và ảnh thao tác |
-| `src/agent.rs`, `src/meetings.rs` | Chế độ Cục bộ (DeepSeek, lịch macOS) |
-| `native/*.swift` | Giao diện, chụp màn hình, mic, Accessibility, OCR, Keychain |
-| `src/ui.rs`, `src/live_ui.rs` | Giao diện egui cũ (`skydeck --classic`) |
+| `src/shell.rs` | Controller for the glass UI: receives intents from Swift and pushes state JSON back |
+| `src/live.rs` | Live session, the `desktop` tool, safety rules, the Teams flows |
+| `src/openai_rt.rs` | Translates between the Gemini and OpenAI Realtime protocols; prunes old conversation items |
+| `src/mouse.rs`, `src/keyboard.rs` | Synthetic mouse and keyboard events (hover, drag, scroll, held keys) |
+| `src/keys.rs` | Key lookup and key testing |
+| `src/trace.rs` | Session log and action screenshots |
+| `src/agent.rs`, `src/meetings.rs` | Local mode (DeepSeek, macOS calendar) |
+| `native/*.swift` | UI, screen capture, microphone, Accessibility, OCR, Keychain |
+| `src/ui.rs`, `src/live_ui.rs` | The older egui interface (`skydeck --classic`) |
 
-## Bảo mật và dữ liệu
+## Security and data
 
-- **Key** nằm trong Keychain của macOS. Skydeck không ghi key ra file và không đưa key vào log. Repo này không chứa key nào.
-- **Chỉ khi bạn bật Live,** mic và màn hình mới được gửi tới engine đã chọn. Thanh lệnh, con trỏ AI và ink của Skydeck không lọt vào ảnh gửi đi. Các cửa sổ khác trên màn hình đang chia sẻ thì có.
-- **Nội dung trên màn hình** được coi là dữ liệu, không phải mệnh lệnh. Model chỉ thao tác khi bạn yêu cầu.
-- **Nhật ký** nằm ở `~/Library/Logs/Skydeck/` trên máy bạn, không gửi đi đâu:
-  - `live.log` ghi lời bạn nói, câu trả lời, thao tác kèm toạ độ, kết quả và số token.
-  - `frames/` giữ 40 ảnh thao tác gần nhất, có dấu ✚ tại điểm model chỉ.
+- **Keys** live in the macOS Keychain. Skydeck never writes them to files or logs, and this repository contains no keys.
+- **Only while Live is on** are the microphone and screen sent to the selected engine. Skydeck's own command bar, agent cursor and ink are excluded from the frames it sends. Other windows on the shared display are included.
+- **On-screen content** is treated as data, never as instructions. The model acts only on your requests.
+- **Logs** stay on your Mac, in `~/Library/Logs/Skydeck/`:
+  - `live.log` records what you said, the replies, every action with its coordinates, the results, and token counts.
+  - `frames/` keeps the 40 most recent action screenshots, each marked with a ✚ where the model pointed.
 
-## Hiệu năng và chi phí
+## Performance and cost
 
-- **Lúc rảnh:** khoảng 0–0,5% CPU, RAM khoảng 65 MB. Orb đứng yên; hiệu ứng chỉ chạy khi có chuyển động và vẽ bằng GPU.
-- **OpenAI:** hội thoại chỉ giữ 2 ảnh màn hình và 4 lượt nói gần nhất. Mỗi lần trả lời tốn khoảng 2.600 token đầu vào và không tăng theo độ dài phiên; phần lặp lại được tính giá cache.
-- **Gemini:** chỉ gửi khung hình khi bạn đang nói, vừa ra lệnh, hoặc khi đang chờ kết quả một thao tác.
-- **Chụp màn hình:** tối đa 2 khung/giây và chỉ khi màn hình thay đổi. Mỗi bước thao tác mất khoảng 2–4 giây.
+- **Idle:** about 0–0.5% CPU and roughly 65 MB of memory. The orb is static; effects run only while something moves, and render on the GPU.
+- **OpenAI:** the conversation keeps only the latest 2 screenshots and 4 spoken turns. Each reply costs about 2,600 input tokens and does not grow with session length; the repeated part is billed at the cached rate.
+- **Gemini:** frames are streamed only while you speak, right after a command, or while an action waits for its result.
+- **Screen capture:** at most 2 frames per second, and only when the screen changes. Each action step takes about 2–4 seconds.
 
-## Chẩn đoán
+## Troubleshooting
 
 ```sh
 app=dist/Skydeck.app/Contents/MacOS/skydeck
 
-# Quyền dưới danh tính của app
+# Permission status under the app's own identity
 open -W --stdout /tmp/sd.txt dist/Skydeck.app --args doctor; cat /tmp/sd.txt
 
-# Chạy một phiên Live thật không có giao diện, in mọi thao tác
-SKYDECK_DEBUG=1 $app live-run "Mở Calculator rồi bấm 7" 30
+# Run a real Live session without the UI and print every action
+SKYDECK_DEBUG=1 $app live-run "Open Calculator and press 7" 30
 
-# Chạy thẳng một thao tác như model gửi (màn hình chính, toạ độ 0–1000)
+# Run one action exactly as the model would send it (main display, 0–1000 coordinates)
 $app act '[{"action":"move","x":500,"y":500},{"action":"scroll","dy":-400}]'
 
-# Bật System Settings mà doctor vẫn báo thiếu quyền màn hình (mục cũ gắn chữ ký cũ)
+# Screen Recording is on in System Settings but doctor still reports it missing
+# (the old entry is bound to an old signature)
 tccutil reset ScreenCapture local.skydeck.desktop && open dist/Skydeck.app --args request-screen
 ```
 
-Khi Live làm sai, xem `~/Library/Logs/Skydeck/live.log`: mỗi dòng `tool`/`exec`/`result` cho biết model chỉ vào đâu, Skydeck có căn được theo tên nút không, và kết quả ra sao. Ảnh tương ứng nằm trong `frames/`.
+When Live does the wrong thing, open `~/Library/Logs/Skydeck/live.log`. The `tool`, `exec` and `result` lines show where the model pointed, whether Skydeck snapped to a named control, and what happened. The matching screenshots are in `frames/`.
 
-## Phát triển
+## Development
 
 ```sh
-cargo test --locked                       # unit test
+cargo test --locked                       # unit tests
 cargo clippy --release --locked -- -D warnings
-./scripts/package-macos.sh                # build + đóng gói + ký
+./scripts/package-macos.sh                # build, package and sign
 ```
 
-- `build.rs` biên dịch `native/*.swift` thành `libskydeck_native.dylib` bằng `swiftc`. Rust nạp thư viện này lúc chạy.
-- Font **Google Sans Flex** (cùng họ font với AI Form Filler) nằm trong `assets/fonts/`, được đóng gói vào app và đăng ký khi khởi động. Thiếu font thì Skydeck dùng SF Rounded.
-- Giao diện egui cũ vẫn chạy được: `skydeck --classic`.
+- `build.rs` compiles `native/*.swift` into `libskydeck_native.dylib` with `swiftc`, and Rust loads it at runtime.
+- The UI font is **Google Sans Flex**, the same family as the AI Form Filler UI. It lives in `assets/fonts/`, is bundled into the app, and is registered at launch; without it Skydeck falls back to SF Rounded.
+- The older egui interface still runs with `skydeck --classic`.
 
-## Hạn chế đã biết
+## Known limitations
 
-- **Toạ độ của model chưa thật chính xác.** `gpt-realtime` thường lệch khoảng 20–90pt. Với nút có tên thì Skydeck căn lại được; còn kéo thả hay cuộn vào vùng không có tên chỉ gần đúng. Skydive dùng một model riêng được huấn luyện cho việc này.
-- **Âm thanh nền** (nhạc, video) có thể bị mic thu và chép lời như lệnh. Khi ra lệnh nên tắt tiếng nền, hoặc gõ lệnh thay vì nói.
-- **Gói miễn phí của Gemini** hay hết hạn mức; nên dùng OpenAI làm mặc định.
-- **Chưa có:** sửa ink từng phần (`selection`, `erase`), tự dừng khi bạn đang tự dùng chuột/bàn phím (NACK), hệ thống task của Skydive.
+- **Model coordinates are imprecise.** `gpt-realtime` is typically 20–90 pt off. Named controls are corrected by snapping, but drags and scrolls over unlabeled areas are only approximate. Skydive uses a model trained specifically for this.
+- **Background audio** (music, videos) can be picked up by the microphone and transcribed as a command. Mute it, or type instead of speaking.
+- **Gemini's free tier** often runs out of quota; OpenAI is the recommended default.
+- **Not yet implemented:** partial ink editing (`selection`, `erase`), pausing automatically when you use the mouse or keyboard yourself (Skydive's NACK), and Skydive's task system.
 
-## Giấy phép
+## License
 
-- Mã nguồn: © Hao Nguyen. Chưa chọn giấy phép mã nguồn mở.
-- Font Google Sans Flex: [SIL Open Font License 1.1](assets/fonts/OFL.txt). "Google Sans" là thương hiệu của Google LLC.
+- Source code: © Hao Nguyen. No open-source license has been chosen yet.
+- Google Sans Flex font: [SIL Open Font License 1.1](assets/fonts/OFL.txt). "Google Sans" is a trademark of Google LLC.
