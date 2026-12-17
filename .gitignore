@@ -1,0 +1,8 @@
+/target/
+/dist/
+.env
+.env.*
+.DS_Store
+*.log
+*.p12
+*.pem
