@@ -132,7 +132,7 @@ impl Engine {
             .pool_idle_timeout(Duration::from_secs(120))
             .redirect(reqwest::redirect::Policy::none())
             .build()
-            .context("Không khởi tạo được kết nối DeepSeek")?;
+            .context("Couldn't set up the DeepSeek connection")?;
         Ok(Self {
             client,
             key: None,
@@ -146,7 +146,9 @@ impl Engine {
             self.key_epoch = crate::keys::epoch();
             self.key = Some(crate::keys::get(crate::keys::Service::DeepSeek)?);
         }
-        self.key.as_deref().context("Không đọc được key DeepSeek")
+        self.key
+            .as_deref()
+            .context("Couldn't read the DeepSeek key")
     }
 
     fn plan_with_model(&mut self, prompt: &str) -> Result<(Action, Usage)> {
@@ -169,25 +171,28 @@ impl Engine {
         // A connection failure happens before the request reaches DeepSeek.
         let retry = request.try_clone();
         let response = match request.send() {
-            Err(error) if error.is_connect() && retry.is_some() => {
-                retry.context("Không thử lại được kết nối DeepSeek")?.send()
-            }
+            Err(error) if error.is_connect() && retry.is_some() => retry
+                .context("Couldn't retry the DeepSeek connection")?
+                .send(),
             result => result,
         }
-        .context("Không kết nối được DeepSeek")?;
+        .context("Couldn't connect to DeepSeek")?;
         if !response.status().is_success() {
-            bail!("DeepSeek trả HTTP {}", response.status().as_u16());
+            bail!("DeepSeek returned HTTP {}", response.status().as_u16());
         }
-        let response: Completion = response.json().context("Phản hồi DeepSeek không hợp lệ")?;
+        let response: Completion = response.json().context("Invalid DeepSeek response")?;
         let choice = response
             .choices
             .first()
-            .context("DeepSeek không trả nội dung")?;
+            .context("DeepSeek returned no content")?;
         if choice.finish_reason != "stop" {
-            bail!("DeepSeek chưa trả xong thao tác ({})", choice.finish_reason);
+            bail!(
+                "DeepSeek didn't finish the action ({})",
+                choice.finish_reason
+            );
         }
         let action = serde_json::from_str(&choice.message.content)
-            .context("DeepSeek trả thao tác ngoài danh sách hỗ trợ")?;
+            .context("DeepSeek returned an action outside the supported list")?;
         Ok((action, response.usage))
     }
 
@@ -202,7 +207,7 @@ impl Engine {
         let start = Instant::now();
         let prompt = prompt.trim();
         if prompt.is_empty() || prompt.chars().count() > 600 {
-            bail!("Nhập một yêu cầu từ 1 đến 600 ký tự.");
+            bail!("Enter a request of 1 to 600 characters.");
         }
         let (action, source, usage, model_ms) = match local_action(prompt).filter(|_| !force_model)
         {
@@ -213,14 +218,14 @@ impl Engine {
             }
         };
         if cancel.load(Ordering::Acquire) {
-            bail!("Đã dừng trước khi thực hiện thao tác.");
+            bail!("Stopped before performing the action.");
         }
 
         let mut error = None;
         let mut executed = false;
         let message = match &action {
             Action::Reply { text } => text.clone(),
-            action if dry_run => format!("Kế hoạch: {}.", description(action)),
+            action if dry_run => format!("Plan: {}.", description(action)),
             action => match desktop::execute(action, interactive, cancel) {
                 Ok(message) => {
                     executed = true;
@@ -248,28 +253,28 @@ impl Engine {
 
 fn description(action: &Action) -> String {
     match action {
-        Action::Open { app } => format!("mở {}", app.name()),
-        Action::TeamsCalendar => "mở Calendar trong Microsoft Teams".into(),
-        Action::NextTeamsMeeting => "tìm cuộc họp Teams kế tiếp trong lịch macOS".into(),
+        Action::Open { app } => format!("open {}", app.name()),
+        Action::TeamsCalendar => "open Calendar in Microsoft Teams".into(),
+        Action::NextTeamsMeeting => "find the next Teams meeting in the macOS calendar".into(),
         Action::Mouse {
             operation,
             label,
             app,
         } => {
             let verb = match operation {
-                MouseOperation::Click => "bấm",
-                MouseOperation::Move => "đưa chuột đến",
+                MouseOperation::Click => "click",
+                MouseOperation::Move => "move the mouse to",
             };
             match app {
-                Some(app) => format!("mở {} rồi {verb} «{label}»", app.name()),
-                None => format!("{verb} «{label}»"),
+                Some(app) => format!("open {} then {verb} “{label}”", app.name()),
+                None => format!("{verb} “{label}”"),
             }
         }
         Action::Scroll { direction } => match direction {
-            ScrollDirection::Up => "cuộn lên".into(),
-            ScrollDirection::Down => "cuộn xuống".into(),
+            ScrollDirection::Up => "scroll up".into(),
+            ScrollDirection::Down => "scroll down".into(),
         },
-        Action::Reply { .. } => "trả lời".into(),
+        Action::Reply { .. } => "reply".into(),
     }
 }
 

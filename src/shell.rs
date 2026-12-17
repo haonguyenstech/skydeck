@@ -94,7 +94,7 @@ struct Controller {
     output_at: Option<Instant>,
     action_at: Option<Instant>,
     published: String,
-    // Settings → Khoá API
+    // Settings → API key lock
     keys: Value,
     key_tests: Arc<std::sync::Mutex<serde_json::Map<String, Value>>>,
 }
@@ -112,7 +112,7 @@ impl Controller {
                 }
                 let outcome = match &mut engine {
                     Some(engine) => engine.run(&job.prompt, false, false, true, &job.cancel),
-                    None => Err(anyhow::anyhow!("Không khởi tạo được kết nối DeepSeek.")),
+                    None => Err(anyhow::anyhow!("Couldn't set up the DeepSeek connection.")),
                 };
                 if done.send(outcome).is_err() {
                     break;
@@ -288,7 +288,7 @@ impl Controller {
                         self.running = Some(cancel);
                         self.input_at = Some(Instant::now());
                     }
-                    Err(_) => self.error = "Không chạy được tác vụ.".into(),
+                    Err(_) => self.error = "Couldn't run the task.".into(),
                 }
             }
         }
@@ -296,7 +296,7 @@ impl Controller {
 
     fn start_live(&mut self) {
         self.clear();
-        self.status = "Đang kết nối…".into();
+        self.status = "Connecting…".into();
         self.stopping = false;
         self.listening = false;
         self.frames = 0;
@@ -320,7 +320,7 @@ impl Controller {
                     if self.voice_listening {
                         voice.finish_voice(false);
                         self.voice_listening = false;
-                        self.status = "Đang hoàn tất câu nói…".into();
+                        self.status = "Finishing your sentence…".into();
                     }
                     return;
                 }
@@ -333,7 +333,7 @@ impl Controller {
                     Ok(voice) => {
                         self.voice = Some(voice);
                         self.voice_listening = false;
-                        self.status = "Đang mở micro…".into();
+                        self.status = "Opening the microphone…".into();
                     }
                     Err(error) => self.error = error.to_string(),
                 }
@@ -344,7 +344,7 @@ impl Controller {
     fn stop(&mut self) {
         if let Some(session) = &self.live {
             self.stopping = true;
-            self.status = "Đang dừng phiên…".into();
+            self.status = "Stopping the session…".into();
             session.stop();
         }
         if let Some(cancel) = &self.running {
@@ -364,16 +364,13 @@ impl Controller {
             match session.events.try_recv() {
                 Ok(Update::Status(text)) => {
                     if !self.stopping {
-                        if text.contains("Đang nghe") {
-                            self.listening = true;
-                        }
                         crate::trace::line(format!("status {text}"));
                         self.status = text;
                     }
                 }
                 Ok(Update::ResetInput) => {
                     if !self.you.trim().is_empty() {
-                        crate::trace::line(format!("user  «{}»", self.you.trim()));
+                        crate::trace::line(format!("user  “{}”", self.you.trim()));
                     }
                     self.you.clear();
                 }
@@ -383,7 +380,7 @@ impl Controller {
                 }
                 Ok(Update::ResetOutput) => {
                     if !self.reply.trim().is_empty() {
-                        crate::trace::line(format!("reply «{}»", self.reply.trim()));
+                        crate::trace::line(format!("reply “{}”", self.reply.trim()));
                     }
                     self.reply.clear();
                 }
@@ -391,8 +388,13 @@ impl Controller {
                     append(&mut self.reply, &text);
                     self.output_at = Some(now);
                 }
-                Ok(Update::Action(text)) => {
-                    self.action_state = classify(&text);
+                Ok(Update::Listening) => self.listening = true,
+                Ok(Update::Action(text, state)) => {
+                    self.action_state = match state {
+                        live::ActionState::Progress => "progress",
+                        live::ActionState::Done => "ok",
+                        live::ActionState::Failed => "fail",
+                    };
                     self.action = text;
                     self.action_at = Some(now);
                 }
@@ -404,7 +406,7 @@ impl Controller {
                 Ok(Update::Level(level)) => self.level = level,
                 Ok(Update::End(error)) => {
                     crate::trace::line(format!(
-                        "end you=«{}» reply=«{}» error={error:?}",
+                        "end you=“{}” reply=“{}” error={error:?}",
                         self.you.trim(),
                         self.reply.trim()
                     ));
@@ -422,7 +424,10 @@ impl Controller {
             let tokens = self
                 .tokens
                 .map_or_else(String::new, |n| format!("  ·  {n} token"));
-            self.metrics = format!("{} khung  ·  {} gói mic{tokens}", self.frames, self.audio);
+            self.metrics = format!(
+                "{} frames  ·  {} mic packets{tokens}",
+                self.frames, self.audio
+            );
         }
         if let Some(error) = ended {
             if let Some(error) = error.filter(|_| !self.stopping) {
@@ -462,7 +467,7 @@ impl Controller {
             match event {
                 Event::Final(text) if !text.trim().is_empty() => self.submit(text),
                 Event::Error(error) => self.error = error,
-                _ => self.error = "Không nghe được câu lệnh.".into(),
+                _ => self.error = "Couldn't hear the command.".into(),
             }
         }
     }
@@ -482,9 +487,9 @@ impl Controller {
                         };
                         if outcome.executed || outcome.error.is_some() {
                             self.action = if outcome.error.is_some() {
-                                "Cần kiểm tra lại".into()
+                                "Needs a check".into()
                             } else {
-                                "Đã thực hiện".into()
+                                "Done".into()
                             };
                         }
                         self.metrics = format!(
@@ -497,7 +502,7 @@ impl Controller {
             }
             Err(TryRecvError::Disconnected) if self.running.is_some() => {
                 self.running = None;
-                self.error = "Tiến trình xử lý đã dừng.".into();
+                self.error = "The processing task has stopped.".into();
             }
             _ => {}
         }
@@ -631,42 +636,10 @@ fn save_provider(provider: Provider) {
     let _ = std::fs::write(path, json!({ "provider": value }).to_string());
 }
 
-fn classify(action: &str) -> &'static str {
-    let action = action.trim();
-    if action.ends_with('…') || action.ends_with("...") {
-        "progress"
-    } else if action.starts_with("Đã dừng")
-        || action.starts_with("Đã huỷ")
-        || action.starts_with("Đã xử lý yêu cầu")
-    {
-        "fail"
-    } else if action.starts_with("Đã") || action.contains("đang ở trước") {
-        "ok"
-    } else {
-        "fail"
-    }
-}
-
 fn append(buffer: &mut String, text: &str) {
     buffer.push_str(text);
     if buffer.len() > 3200 {
         let start = buffer.ceil_char_boundary(buffer.len() - 2600);
         buffer.drain(..start);
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::classify;
-
-    #[test]
-    fn classifies_action_messages() {
-        assert_eq!(
-            classify("Đang đưa Teams ra trước và tìm Calendar…"),
-            "progress"
-        );
-        assert_eq!(classify("Đã gửi cú bấm vào «Calendar»."), "ok");
-        assert_eq!(classify("Microsoft Teams đang ở trước."), "ok");
-        assert_eq!(classify("Không thấy icon Calendar trên Teams."), "fail");
     }
 }

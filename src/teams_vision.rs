@@ -33,7 +33,7 @@ pub fn find(image: &RgbImage, view: View, surface: TeamsSurface) -> Result<Calen
     let sx = w as f64 / view.width;
     let sy = h as f64 / view.height;
     if !sx.is_finite() || !sy.is_finite() || sx <= 0.0 || sy <= 0.0 {
-        bail!("Không đọc được tỉ lệ ảnh Teams.");
+        bail!("Couldn't read the Teams image scale.");
     }
     let x0 = ((surface.x - view.x) * sx).round() as isize;
     let y0 = ((surface.y - view.y) * sy).round() as isize;
@@ -41,11 +41,11 @@ pub fn find(image: &RgbImage, view: View, surface: TeamsSurface) -> Result<Calen
     let top = (52.0 * sy).round() as usize;
     let rail_height = ((surface.height.min(650.0) - 52.0) * sy).ceil() as usize;
     if x0 < 0 || y0 < 0 || x0 as usize + rail_width > w || y0 as usize + top + rail_height > h {
-        bail!("Thanh ứng dụng Teams nằm ngoài màn hình đang chia sẻ.");
+        bail!("The Teams app bar is outside the shared screen.");
     }
     let (x0, y0) = (x0 as usize, y0 as usize + top);
     if rail_width < 20 || rail_height < 24 {
-        bail!("Ảnh Teams quá nhỏ để nhận ra icon Calendar.");
+        bail!("The Teams image is too small to recognize the Calendar icon.");
     }
     let pixel = |x: usize, y: usize| *image.get_pixel((x0 + x) as u32, (y0 + y) as u32);
     let mut mask = vec![false; rail_width * rail_height];
@@ -100,7 +100,7 @@ pub fn find(image: &RgbImage, view: View, surface: TeamsSurface) -> Result<Calen
         }
     }
     let [icon] = hits.as_slice() else {
-        bail!("Không tìm thấy duy nhất một icon Calendar trên thanh Teams.");
+        bail!("Couldn't find exactly one Calendar icon on the Teams bar.");
     };
     let y = icon.y + icon.h / 2;
     let marker_width = (8.0 * sx).ceil() as usize;

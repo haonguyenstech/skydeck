@@ -217,7 +217,7 @@ enum Review {
         let seconds = Double(min(max(milliseconds, 1500), 15000)) / 1000
         DispatchQueue.main.async {
             MainActor.assumeIsolated {
-                if let point { AgentCursor.shared.handle(cgPoint: point, kind: 0, label: "Sắp \(label)", duration: 0.45) }
+                if let point { AgentCursor.shared.handle(cgPoint: point, kind: 0, label: "About to \(label)", duration: 0.45) }
                 withAnimation(.spring(response: 0.45, dampingFraction: 0.8)) {
                     DeckModel.shared.review = DeckModel.ReviewState(label: label, start: Date(), seconds: seconds)
                 }
@@ -648,14 +648,14 @@ struct ComposerContent: View {
 
     private var placeholder: String {
         switch model.phase {
-        case "connecting": return model.status.isEmpty ? "Đang kết nối…" : model.status
-        case "listening": return "Đang nghe — nói hoặc gõ lệnh"
-        case "hearing": return "Đang nghe bạn…"
-        case "thinking": return "Đang suy nghĩ…"
-        case "acting": return model.action.isEmpty ? "Đang thao tác…" : model.action
-        case "speaking": return "Skydeck đang trả lời…"
-        case "stopping": return "Đang dừng…"
-        default: return live ? "Điều khiển máy tính…" : "Ra lệnh cục bộ…"
+        case "connecting": return model.status.isEmpty ? "Connecting…" : model.status
+        case "listening": return "Listening — speak or type"
+        case "hearing": return "Listening to you…"
+        case "thinking": return "Thinking…"
+        case "acting": return model.action.isEmpty ? "Working…" : model.action
+        case "speaking": return "Skydeck is responding…"
+        case "stopping": return "Stopping…"
+        default: return live ? "Control your Mac…" : "Type a local command…"
         }
     }
 
@@ -665,7 +665,7 @@ struct ComposerContent: View {
                 .frame(width: 34, height: 34)
                 .padding(.leading, 2)
                 .onTapGesture { sendIntent(["type": "mic"]) }
-                .help(live ? "Bắt đầu / dừng Live" : "Nói lệnh")
+                .help(live ? "Start / stop Live" : "Speak a command")
 
             ZStack(alignment: .leading) {
                 TextField("", text: $model.draft,
@@ -687,25 +687,25 @@ struct ComposerContent: View {
 
             HStack(spacing: 7) {
                 if !model.draft.isEmpty {
-                    RoundIcon(symbol: "arrow.up", tint: .accentColor, foreground: .white, help: "Gửi (Return)") {
+                    RoundIcon(symbol: "arrow.up", tint: .accentColor, foreground: .white, help: "Send (Return)") {
                         model.submit()
                     }
                     .transition(.scale(scale: 0.3).combined(with: .opacity))
                 } else if !model.active {
                     RoundIcon(symbol: live ? "waveform" : "mic.fill", tint: nil,
-                              help: live ? "Bắt đầu Live (nghe + xem màn hình)" : "Nói lệnh") {
+                              help: live ? "Start Live (listen + watch the screen)" : "Speak a command") {
                         sendIntent(["type": "mic"])
                     }
                     .transition(.scale(scale: 0.3).combined(with: .opacity))
                 }
                 if model.active {
                     RoundIcon(symbol: "stop.fill", tint: rgb(1, 0.3, 0.28).opacity(0.85), foreground: .white,
-                              help: "Dừng (⌘⇧. hoặc Esc)") {
+                              help: "Stop (⌘⇧. or Esc)") {
                         sendIntent(["type": "stop"])
                     }
                     .transition(.scale(scale: 0.3).combined(with: .opacity))
                 }
-                RoundIcon(symbol: "gearshape", tint: nil, help: "Cài đặt (⌘,)") {
+                RoundIcon(symbol: "gearshape", tint: nil, help: "Settings (⌘,)") {
                     SettingsWindow.show()
                 }
             }
@@ -778,12 +778,12 @@ struct ComposerContent: View {
                     Button {
                         sendIntent(["type": "clear"])
                     } label: {
-                        SwiftUI.Label("Xoá", systemImage: "xmark.circle.fill")
+                        SwiftUI.Label("Clear", systemImage: "xmark.circle.fill")
                             .labelStyle(.iconOnly)
                             .foregroundStyle(.tertiary)
                     }
                     .buttonStyle(PressableStyle())
-                    .help("Xoá hoạt động")
+                    .help("Clear activity")
                 }
             }
         }
@@ -818,23 +818,23 @@ struct ReviewChip: View {
                 }
                 .frame(width: 28, height: 28)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text("Sắp \(review.label)")
+                    Text("About to \(review.label)")
                         .font(.sky(13, .semibold))
                         .lineLimit(1)
                     HStack(spacing: 4) {
-                        Shortcut(keys: ["Tab"], title: "làm ngay")
-                        Shortcut(keys: ["Esc"], title: "huỷ")
+                        Shortcut(keys: ["Tab"], title: "act now")
+                        Shortcut(keys: ["Esc"], title: "cancel")
                     }
                 }
                 Spacer(minLength: 8)
                 Button { Review.finish(0) } label: {
-                    Text("Huỷ").font(.sky(12, .semibold))
+                    Text("Cancel").font(.sky(12, .semibold))
                         .padding(.horizontal, 12).frame(height: 28)
                         .background(Capsule().fill(Color.white.opacity(0.08)))
                 }
                 .buttonStyle(PressableStyle())
                 Button { Review.finish(1) } label: {
-                    Text("Làm ngay").font(.sky(12, .semibold))
+                    Text("Act now").font(.sky(12, .semibold))
                         .foregroundStyle(.black)
                         .padding(.horizontal, 12).frame(height: 28)
                         .background(Capsule().fill(amber))
@@ -942,20 +942,20 @@ enum SettingsTab: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .general: return "Chung"
-        case .keys: return "Khoá API"
-        case .permissions: return "Quyền"
-        case .shortcuts: return "Phím tắt"
-        case .logs: return "Nhật ký"
+        case .general: return "General"
+        case .keys: return "API Keys"
+        case .permissions: return "Permissions"
+        case .shortcuts: return "Shortcuts"
+        case .logs: return "Logs"
         }
     }
     var subtitle: String {
         switch self {
-        case .general: return "Chế độ làm việc, engine Live và trạng thái sẵn sàng."
-        case .keys: return "Key cho OpenAI, Gemini và DeepSeek. Lưu trong Keychain của macOS."
-        case .permissions: return "Quyền macOS Skydeck cần để nhìn, nghe và điều khiển máy."
-        case .shortcuts: return "Phím tắt dùng được ở mọi nơi và trong thanh lệnh."
-        case .logs: return "Nhật ký phiên Live để xem lại khi có thao tác sai."
+        case .general: return "Work mode, Live engine and readiness."
+        case .keys: return "Keys for OpenAI, Gemini and DeepSeek. Stored in the macOS Keychain."
+        case .permissions: return "macOS permissions Skydeck needs to see, hear and control your Mac."
+        case .shortcuts: return "Shortcuts that work everywhere and in the command bar."
+        case .logs: return "Live session logs to review when an action goes wrong."
         }
     }
     var symbol: String {
@@ -985,7 +985,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
                           styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView],
                           backing: .buffered, defer: false)
         super.init()
-        window.title = "Cài đặt Skydeck"
+        window.title = "Skydeck Settings"
         window.titlebarAppearsTransparent = true
         window.titleVisibility = .hidden
         window.isMovableByWindowBackground = true
@@ -1088,7 +1088,7 @@ struct SettingsView: View {
                 OrbView(phase: model.phase).frame(width: 30, height: 30)
                 VStack(alignment: .leading, spacing: 1) {
                     Text("Skydeck").font(.sky(15.5, .bold))
-                    Text("Phiên bản \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev")")
+                    Text("Version \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev")")
                         .font(.sky(11)).foregroundStyle(.secondary)
                 }
             }
@@ -1103,7 +1103,7 @@ struct SettingsView: View {
             Button { sendIntent(["type": "quit"]) } label: {
                 HStack(spacing: 8) {
                     Image(systemName: "power").font(.system(size: 11, weight: .bold))
-                    Text("Thoát Skydeck").font(.sky(12.5, .medium))
+                    Text("Quit Skydeck").font(.sky(12.5, .medium))
                 }
                 .foregroundStyle(Tone.bad)
                 .padding(.horizontal, 10).frame(height: 30)
@@ -1149,7 +1149,7 @@ struct SettingsView: View {
         let live = model.active
         return HStack(spacing: 8) {
             Circle().fill(live ? Tone.good : Color.secondary.opacity(0.6)).frame(width: 7, height: 7)
-            Text(live ? "Đang chạy · \(model.mode == "live" ? "Live" : "Cục bộ")" : "Đang rảnh")
+            Text(live ? "Running · \(model.mode == "live" ? "Live" : "Local")" : "Idle")
                 .font(.sky(11.5, .medium)).foregroundStyle(.secondary)
         }
         .padding(.horizontal, 10).padding(.bottom, 6)
@@ -1243,29 +1243,29 @@ struct GeneralPane: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 24) {
-            PaneSection(title: "Sẵn sàng") { readiness }
-            PaneSection(title: "Chế độ", footer: model.active ? "Dừng phiên hiện tại để đổi chế độ." : nil) {
+            PaneSection(title: "Readiness") { readiness }
+            PaneSection(title: "Mode", footer: model.active ? "Stop the current session to change mode." : nil) {
                 HStack(spacing: 10) {
-                    ModeCard(symbol: "waveform", title: "Live", detail: "Nói + nhìn màn hình",
+                    ModeCard(symbol: "waveform", title: "Live", detail: "Speak + watch screen",
                              selected: model.mode == "live", disabled: model.active) {
                         sendIntent(["type": "mode", "value": "live"])
                     }
-                    ModeCard(symbol: "keyboard", title: "Cục bộ", detail: "Gõ lệnh · DeepSeek",
+                    ModeCard(symbol: "keyboard", title: "Local", detail: "Type · DeepSeek",
                              selected: model.mode == "local", disabled: model.active) {
                         sendIntent(["type": "mode", "value": "local"])
                     }
                 }
             }
             if model.mode == "live" {
-                PaneSection(title: "Engine Live", footer: model.provider == "openai"
-                            ? "OpenAI Realtime (gpt-realtime): ổn định, gọi tool tốt, tính phí theo token."
-                            : "Gemini Live: rẻ hơn, nhưng gói miễn phí hay hết hạn mức.") {
+                PaneSection(title: "Live engine", footer: model.provider == "openai"
+                            ? "OpenAI Realtime (gpt-realtime): stable, good tool calling, billed per token."
+                            : "Gemini Live: cheaper, but the free tier often hits its quota.") {
                     EngineSwitch(model: model)
                 }
                 .transition(.opacity.combined(with: .move(edge: .top)))
             } else {
-                PaneSection(title: "Cục bộ") {
-                    SettingRow(symbol: "globe", title: "Nghe tiếng Anh", detail: "Nhận lệnh nói bằng tiếng Anh") {
+                PaneSection(title: "Local") {
+                    SettingRow(symbol: "globe", title: "English speech", detail: "Recognize spoken commands in English") {
                         Toggle("", isOn: Binding(get: { model.english }, set: { value in
                             sendIntent(["type": "english", "value": value])
                         }))
@@ -1285,14 +1285,14 @@ struct GeneralPane: View {
         let names = ["openai": "OpenAI", "gemini": "Gemini", "deepseek": "DeepSeek"]
         let live = model.mode == "live"
         return Card(padding: 4) {
-            check("key.horizontal.fill", "Key \(names[engine] ?? engine)", model.keys[engine] != nil, .keys)
+            check("key.horizontal.fill", "\(names[engine] ?? engine) API key", model.keys[engine] != nil, .keys)
             Divider().opacity(0.4).padding(.leading, 44)
-            check("rectangle.dashed.badge.record", "Ghi màn hình", permissions.screen || !live, .permissions,
-                  note: live ? nil : "không cần ở Cục bộ")
+            check("rectangle.dashed.badge.record", "Screen Recording", permissions.screen || !live, .permissions,
+                  note: live ? nil : "not needed in Local")
             Divider().opacity(0.4).padding(.leading, 44)
-            check("cursorarrow.click.2", "Trợ năng (điều khiển)", permissions.control, .permissions)
+            check("cursorarrow.click.2", "Accessibility (control)", permissions.control, .permissions)
             Divider().opacity(0.4).padding(.leading, 44)
-            check("mic.fill", "Micro", permissions.mic, .permissions)
+            check("mic.fill", "Microphone", permissions.mic, .permissions)
         }
     }
 
@@ -1305,9 +1305,9 @@ struct GeneralPane: View {
                 if let note { Text(note).font(.sky(11.5)).foregroundStyle(.tertiary) }
                 Spacer()
                 if ok {
-                    Pill(text: "Sẵn sàng", tint: Tone.good, symbol: "checkmark")
+                    Pill(text: "Ready", tint: Tone.good, symbol: "checkmark")
                 } else {
-                    Pill(text: "Cần thiết lập", tint: Tone.warn, symbol: "arrow.right")
+                    Pill(text: "Set up", tint: Tone.warn, symbol: "arrow.right")
                 }
             }
             .padding(.horizontal, 10).frame(height: 40)
@@ -1332,11 +1332,11 @@ struct KeysPane: View {
                     link: "https://aistudio.google.com/apikey")
             KeyCard(model: model, id: "deepseek", title: "DeepSeek", symbol: "cpu",
                     colors: [rgb(0.18, 0.36, 0.95), rgb(0.3, 0.6, 1)],
-                    purpose: "Cục bộ · gõ lệnh", placeholder: "sk-…",
+                    purpose: "Local · typed commands", placeholder: "sk-…",
                     link: "https://platform.deepseek.com/api_keys")
             HStack(alignment: .top, spacing: 8) {
                 Image(systemName: "lock.fill").font(.system(size: 10.5, weight: .bold)).foregroundStyle(.tertiary)
-                Text("Key bạn lưu ở đây nằm trong Keychain (mục skydeck-openai, skydeck-gemini, skydeck-deepseek) và được dùng trước. Chưa lưu thì Skydeck lấy từ biến môi trường hoặc mục Keychain có sẵn trên máy, không ghi đè các mục đó.")
+                Text("Keys you save here live in the Keychain (items skydeck-openai, skydeck-gemini, skydeck-deepseek) and are used first. If none is saved, Skydeck falls back to environment variables or existing Keychain items on this Mac, and never overwrites them.")
                     .font(.sky(11.5)).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -1393,9 +1393,9 @@ struct KeyCard: View {
             Spacer()
             testPill
             if info == nil {
-                Pill(text: "Chưa có key", tint: Tone.warn)
+                Pill(text: "No key", tint: Tone.warn)
             } else {
-                Pill(text: "Đang dùng", tint: Tone.good)
+                Pill(text: "In use", tint: Tone.good)
             }
         }
     }
@@ -1419,13 +1419,13 @@ struct KeyCard: View {
                 Button { reveal.toggle() } label: {
                     Image(systemName: reveal ? "eye.slash.fill" : "eye.fill").frame(width: 22, height: 22)
                 }
-                .buttonStyle(.borderless).foregroundStyle(.secondary).help(reveal ? "Ẩn key" : "Hiện key")
+                .buttonStyle(.borderless).foregroundStyle(.secondary).help(reveal ? "Hide key" : "Show key")
                 Button(action: copy) {
                     Image(systemName: copied ? "checkmark" : "doc.on.doc").frame(width: 22, height: 22)
                         .contentTransition(.symbolEffect(.replace))
                 }
                 .buttonStyle(.borderless).foregroundStyle(copied ? Tone.good : .secondary)
-                .disabled(current.isEmpty).help("Sao chép key đang dùng")
+                .disabled(current.isEmpty).help("Copy the key in use")
             }
             .padding(.leading, 11).padding(.trailing, 6).frame(height: 34)
             .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Color.black.opacity(0.28)))
@@ -1433,11 +1433,11 @@ struct KeyCard: View {
                 .strokeBorder(editing ? Tone.accent.opacity(0.7) : Tone.line, lineWidth: editing ? 1.5 : 1))
             if dirty {
                 if !current.isEmpty {
-                    Button("Huỷ") { draft = current; editing = false }
+                    Button("Cancel") { draft = current; editing = false }
                         .buttonStyle(.bordered).controlSize(.large)
                         .transition(.scale(scale: 0.8).combined(with: .opacity))
                 }
-                Button(info?.own == true || !current.isEmpty ? "Lưu key mới" : "Lưu", action: save)
+                Button(info?.own == true || !current.isEmpty ? "Save new key" : "Save", action: save)
                     .buttonStyle(.borderedProminent).controlSize(.large)
                     .disabled(trimmed.count < 8)
                     .transition(.scale(scale: 0.8).combined(with: .opacity))
@@ -1455,20 +1455,20 @@ struct KeyCard: View {
                 }
                 .foregroundStyle(.secondary)
             } else {
-                Text("Dán key rồi bấm Lưu.").font(.sky(11.5)).foregroundStyle(.secondary)
+                Text("Paste a key, then click Save.").font(.sky(11.5)).foregroundStyle(.secondary)
             }
             Spacer()
             Button { sendIntent(["type": "test_key", "provider": id]) } label: {
-                SwiftUI.Label("Kiểm tra", systemImage: "checkmark.shield")
+                SwiftUI.Label("Test", systemImage: "checkmark.shield")
             }
             .disabled(info == nil)
             if info?.own == true {
                 Button(role: .destructive) {
                     KeyStore.delete("skydeck-\(id)")
                     sendIntent(["type": "keys_changed"])
-                } label: { SwiftUI.Label("Xoá", systemImage: "trash") }
+                } label: { SwiftUI.Label("Delete", systemImage: "trash") }
             }
-            Link(destination: URL(string: link)!) { SwiftUI.Label("Lấy key", systemImage: "arrow.up.right") }
+            Link(destination: URL(string: link)!) { SwiftUI.Label("Get key", systemImage: "arrow.up.right") }
         }
         .buttonStyle(.borderless)
         .font(.sky(12, .medium))
@@ -1477,7 +1477,7 @@ struct KeyCard: View {
     @ViewBuilder private var testPill: some View {
         if let result = model.keyTests[id] {
             if result == "checking" {
-                HStack(spacing: 6) { ProgressView().controlSize(.mini); Text("Đang kiểm tra").font(.sky(11, .medium)) }
+                HStack(spacing: 6) { ProgressView().controlSize(.mini); Text("Testing").font(.sky(11, .medium)) }
                     .foregroundStyle(.secondary)
             } else if result.hasPrefix("ok:") {
                 Pill(text: String(result.dropFirst(3)), tint: Tone.good, symbol: "checkmark.seal.fill")
@@ -1512,17 +1512,17 @@ struct PermissionsPane: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Card(padding: 4) {
-                row("rectangle.dashed.badge.record", "Ghi màn hình", "Để Live nhìn thấy màn hình.", watch.screen,
+                row("rectangle.dashed.badge.record", "Screen Recording", "Lets Live see the screen.", watch.screen,
                     pane: "Privacy_ScreenCapture") { skyRequestScreen() }
                 Divider().opacity(0.4).padding(.leading, 56)
-                row("cursorarrow.click.2", "Trợ năng", "Để bấm, gõ, kéo thả và đọc tên nút.", watch.control,
+                row("cursorarrow.click.2", "Accessibility", "Lets Skydeck click, type, drag and read button names.", watch.control,
                     pane: "Privacy_Accessibility") { skyRequestControl() }
                 Divider().opacity(0.4).padding(.leading, 56)
-                row("mic.fill", "Micro", "Để nói lệnh.", watch.mic, pane: "Privacy_Microphone") {
+                row("mic.fill", "Microphone", "Lets you speak commands.", watch.mic, pane: "Privacy_Microphone") {
                     AVCaptureDevice.requestAccess(for: .audio) { _ in }
                 }
             }
-            Text("Bật xong trong System Settings thì trạng thái ở đây tự cập nhật.")
+            Text("Once enabled in System Settings, the status here updates automatically.")
                 .font(.sky(11.5)).foregroundStyle(.secondary)
         }
         .onAppear { watch.start() }
@@ -1541,14 +1541,14 @@ struct PermissionsPane: View {
             }
             Spacer()
             if granted {
-                Pill(text: "Đã cấp", tint: Tone.good, symbol: "checkmark")
+                Pill(text: "Granted", tint: Tone.good, symbol: "checkmark")
             } else {
-                Button("Cấp quyền", action: request).buttonStyle(.borderedProminent).tint(Tone.warn)
+                Button("Grant", action: request).buttonStyle(.borderedProminent).tint(Tone.warn)
             }
             Button {
                 NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?\(pane)")!)
             } label: { Image(systemName: "arrow.up.forward.app").frame(width: 24, height: 24) }
-                .buttonStyle(.borderless).foregroundStyle(.secondary).help("Mở System Settings")
+                .buttonStyle(.borderless).foregroundStyle(.secondary).help("Open System Settings")
         }
         .padding(.horizontal, 10).padding(.vertical, 10)
     }
@@ -1556,13 +1556,13 @@ struct PermissionsPane: View {
 
 struct ShortcutsPane: View {
     private let rows: [([String], String)] = [
-        (["⌥", "Space"], "Mở / ẩn thanh lệnh (mọi nơi)"),
-        (["⌘", "⇧", "."], "Dừng Live hoặc thao tác đang chạy (mọi nơi)"),
-        (["Esc"], "Dừng thao tác / ẩn thanh lệnh"),
-        (["Return"], "Gửi lệnh đã gõ"),
-        (["⌘", ","], "Mở cài đặt (khi thanh lệnh đang được chọn)"),
-        (["Tab"], "Làm ngay khi đang hiện thẻ xác nhận"),
-        (["Esc"], "Huỷ khi đang hiện thẻ xác nhận"),
+        (["⌥", "Space"], "Show / hide the command bar (anywhere)"),
+        (["⌘", "⇧", "."], "Stop Live or the running action (anywhere)"),
+        (["Esc"], "Stop the action / hide the command bar"),
+        (["Return"], "Send the typed command"),
+        (["⌘", ","], "Open Settings (when the command bar is focused)"),
+        (["Tab"], "Act now while the confirmation card is showing"),
+        (["Esc"], "Cancel while the confirmation card is showing"),
     ]
 
     var body: some View {
@@ -1587,7 +1587,7 @@ struct LogsPane: View {
         VStack(alignment: .leading, spacing: 14) {
             Card {
                 VStack(alignment: .leading, spacing: 12) {
-                    Text("Mỗi phiên Live ghi lại lời bạn nói, câu trả lời, thao tác kèm toạ độ, kết quả và số token. Ảnh màn hình model dùng để thao tác được lưu kèm dấu ✚ đỏ tại điểm model chỉ (giữ 40 ảnh gần nhất). Key không bao giờ được ghi vào log.")
+                    Text("Each Live session records what you said, the replies, actions with coordinates, results and token counts. Screenshots the model acted on are saved with a red ✚ at the point it targeted (the latest 40 are kept). Keys are never written to the log.")
                         .font(.sky(12.5)).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                     Text(folder.path).font(.system(size: 11.5, design: .monospaced)).textSelection(.enabled)
@@ -1595,14 +1595,14 @@ struct LogsPane: View {
                         .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.black.opacity(0.28)))
                     HStack(spacing: 10) {
                         Button { NSWorkspace.shared.open(folder.appendingPathComponent("live.log")) } label: {
-                            SwiftUI.Label("Mở live.log", systemImage: "doc.text")
+                            SwiftUI.Label("Open live.log", systemImage: "doc.text")
                         }
                         .buttonStyle(.borderedProminent)
                         Button { NSWorkspace.shared.open(folder.appendingPathComponent("frames")) } label: {
-                            SwiftUI.Label("Ảnh thao tác", systemImage: "photo.on.rectangle")
+                            SwiftUI.Label("Action screenshots", systemImage: "photo.on.rectangle")
                         }
                         Button { NSWorkspace.shared.open(folder) } label: {
-                            SwiftUI.Label("Thư mục", systemImage: "folder")
+                            SwiftUI.Label("Folder", systemImage: "folder")
                         }
                     }
                     .buttonStyle(.bordered)
@@ -1738,7 +1738,7 @@ struct PermissionCard: View {
                     .foregroundStyle(.secondary)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(title).font(.sky(12, .semibold))
-                    Text(granted ? "Đã cấp" : "Bấm để cấp")
+                    Text(granted ? "Granted" : "Click to grant")
                         .font(.sky(10, .medium))
                         .foregroundStyle(granted ? green : amber)
                         .contentTransition(.opacity)
@@ -1764,7 +1764,7 @@ struct PermissionCard: View {
         }
         .buttonStyle(PressableStyle())
         .disabled(granted)
-        .help(granted ? "\(title): đã cấp quyền" : "Mở hộp thoại cấp quyền \(title)")
+        .help(granted ? "\(title): permission granted" : "Open the permission prompt for \(title)")
         .onHover { inside in withAnimation(.easeOut(duration: 0.15)) { hovering = inside } }
     }
 }
@@ -1806,7 +1806,7 @@ struct QuitButton: View {
                 .contentShape(Circle())
         }
         .buttonStyle(PressableStyle())
-        .help("Thoát Skydeck")
+        .help("Quit Skydeck")
         .onHover { inside in withAnimation(.easeOut(duration: 0.15)) { hovering = inside } }
     }
 }

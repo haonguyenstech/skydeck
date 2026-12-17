@@ -47,7 +47,7 @@ pub fn launch() -> Result<()> {
         options,
         Box::new(|cc| Ok(Box::new(Deck::new(&cc.egui_ctx)))),
     )
-    .map_err(|error| anyhow::anyhow!("Lỗi khởi chạy Skydeck: {error}"))
+    .map_err(|error| anyhow::anyhow!("Skydeck failed to start: {error}"))
 }
 
 struct Job {
@@ -84,7 +84,7 @@ impl Deck {
                     Some(engine) => {
                         engine.run(&job.prompt, job.force_model, false, true, &job.cancel)
                     }
-                    None => Err(anyhow::anyhow!("Không khởi tạo được kết nối.")),
+                    None => Err(anyhow::anyhow!("Couldn't set up the connection.")),
                 };
                 if done.send(outcome).is_err() {
                     break;
@@ -139,7 +139,7 @@ impl Deck {
                 self.result = None;
                 self.running = Some(cancel);
             }
-            Err(_) => self.result = Some(Err(anyhow::anyhow!("Không chạy được tác vụ."))),
+            Err(_) => self.result = Some(Err(anyhow::anyhow!("Couldn't run the task."))),
         }
     }
 
@@ -148,7 +148,7 @@ impl Deck {
             if self.voice_listening {
                 voice.finish_voice(false);
                 self.voice_listening = false;
-                self.voice_status = "Đang hoàn tất câu nói…".into();
+                self.voice_status = "Finishing your sentence…".into();
             }
             return;
         }
@@ -159,7 +159,7 @@ impl Deck {
         match native::start_voice(locale, repaint(ctx)) {
             Ok(voice) => {
                 self.voice = Some(voice);
-                self.voice_status = "Đang mở micro…".into();
+                self.voice_status = "Opening the microphone…".into();
                 self.voice_listening = false;
                 self.prompt.clear();
                 self.result = None;
@@ -193,7 +193,7 @@ impl Deck {
                     self.submit(text);
                 }
                 Event::Error(error) => self.result = Some(Err(anyhow::anyhow!("{error}"))),
-                _ => self.result = Some(Err(anyhow::anyhow!("Không nghe được câu lệnh."))),
+                _ => self.result = Some(Err(anyhow::anyhow!("Couldn't hear the command."))),
             }
         }
     }
@@ -212,7 +212,7 @@ impl Deck {
                         [text_width, 38.0],
                         TextEdit::singleline(&mut self.prompt)
                             .hint_text(
-                                RichText::new("Bạn muốn làm gì?")
+                                RichText::new("What do you want to do?")
                                     .color(Color32::from_rgb(175, 193, 189)),
                             )
                             .text_color(Color32::WHITE)
@@ -225,9 +225,9 @@ impl Deck {
                     let voice_label = if self.voice_listening {
                         "Xong"
                     } else if self.voice.is_some() {
-                        "Chờ…"
+                        "Wait…"
                     } else {
-                        "Nói"
+                        "Speak"
                     };
                     let voice_clicked = ui
                         .add_enabled_ui(
@@ -251,7 +251,7 @@ impl Deck {
                         if ui
                             .add_sized(
                                 [74.0, 38.0],
-                                Button::new(RichText::new("Dừng").strong().color(INK))
+                                Button::new(RichText::new("Stop").strong().color(INK))
                                     .fill(Color32::from_rgb(244, 211, 174)),
                             )
                             .clicked()
@@ -263,7 +263,7 @@ impl Deck {
                         ui.add_enabled_ui(!self.prompt.trim().is_empty(), |ui| {
                             ui.add_sized(
                                 [74.0, 38.0],
-                                Button::new(RichText::new("Chạy").strong().color(INK)).fill(ACCENT),
+                                Button::new(RichText::new("Run").strong().color(INK)).fill(ACCENT),
                             )
                             .clicked()
                         })
@@ -286,7 +286,7 @@ impl Deck {
         if let Some(voice) = self.voice.take() {
             voice.finish_voice(true);
             self.voice_listening = false;
-            self.result = Some(Err(anyhow::anyhow!("Đã ngừng nghe.")));
+            self.result = Some(Err(anyhow::anyhow!("Stopped listening.")));
         }
     }
 
@@ -297,11 +297,11 @@ impl Deck {
         } else if let Some(cancel) = &self.running {
             (
                 if cancel.load(Ordering::Acquire) {
-                    "ĐANG DỪNG"
+                    "STOPPING"
                 } else {
-                    "ĐANG XỬ LÝ"
+                    "PROCESSING"
                 },
-                "Đang phân tích hoặc thực thi câu lệnh.",
+                "Analyzing or running the command.",
                 String::new(),
             )
         } else {
@@ -324,7 +324,7 @@ impl Deck {
                 }
                 None => (
                     "SẴN SÀNG",
-                    "Bấm Nói rồi thử: Mở Teams rồi bấm Calendar.",
+                    "Click Speak, then try: “Open Teams”.",
                     String::new(),
                 ),
             }
@@ -362,7 +362,7 @@ impl eframe::App for Deck {
             }
             Err(TryRecvError::Disconnected) if self.running.is_some() => {
                 self.running = None;
-                self.result = Some(Err(anyhow::anyhow!("Tiến trình xử lý đã dừng.")));
+                self.result = Some(Err(anyhow::anyhow!("The processing task has stopped.")));
             }
             _ => {}
         }
@@ -411,22 +411,22 @@ impl eframe::App for Deck {
                 ui.horizontal(|ui| {
                     ui.checkbox(
                         &mut self.force_model,
-                        RichText::new("Luôn dùng DeepSeek").color(MUTED),
+                        RichText::new("Always use DeepSeek").color(MUTED),
                     );
                     ui.checkbox(
                         &mut self.english,
-                        RichText::new("Nghe tiếng Anh").color(MUTED),
+                        RichText::new("Listen in English").color(MUTED),
                     );
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        if ui.button("Quyền").clicked() {
+                        if ui.button("Permissions").clicked() {
                             self.permissions = !self.permissions;
                         }
                     });
                 });
                 if self.permissions {
                     ui.horizontal(|ui| {
-                        let screen = ui.button("Quyền màn hình").clicked();
-                        let mouse = ui.button("Quyền điều khiển chuột").clicked();
+                        let screen = ui.button("Screen permission").clicked();
+                        let mouse = ui.button("Mouse control permission").clicked();
                         let result = if screen {
                             native::request_screen()
                         } else if mouse {

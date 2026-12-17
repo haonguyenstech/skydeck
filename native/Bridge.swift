@@ -45,7 +45,7 @@ final class VoiceSession {
         let input = engine.inputNode
         let format = input.outputFormat(forBus: 0)
         guard format.sampleRate > 0, format.channelCount > 0 else {
-            complete(2, "Không tìm thấy micro đang hoạt động.")
+            complete(2, "No active microphone found.")
             return
         }
         input.installTap(onBus: 0, bufferSize: 1024, format: format) { [request] buffer, _ in
@@ -71,7 +71,7 @@ final class VoiceSession {
                     if self.finishing && !self.latest.isEmpty {
                         self.complete(1, self.latest)
                     } else {
-                        self.complete(2, "Không nhận được lời nói: \(error.localizedDescription)")
+                        self.complete(2, "Couldn't recognize speech: \(error.localizedDescription)")
                     }
                 }
             }
@@ -80,11 +80,11 @@ final class VoiceSession {
             engine.prepare()
             try engine.start()
         } catch {
-            complete(2, "Không mở được micro: \(error.localizedDescription)")
+            complete(2, "Couldn't open the microphone: \(error.localizedDescription)")
             return
         }
         started = Date()
-        emit(callback, id, 3, request.requiresOnDeviceRecognition ? "Đang nghe trên Mac" : "Đang nghe qua Apple Speech")
+        emit(callback, id, 3, request.requiresOnDeviceRecognition ? "Listening on this Mac" : "Listening via Apple Speech")
         timer = Timer.scheduledTimer(withTimeInterval: 0.2, repeats: true) { [weak self] _ in
             DispatchQueue.main.async {
                 guard let self, VoiceSession.active === self, !self.finishing else { return }
@@ -104,7 +104,7 @@ final class VoiceSession {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.65) { [weak self] in
             guard let self, VoiceSession.active === self else { return }
             if self.latest.isEmpty {
-                self.complete(2, "Không nghe được câu lệnh. Bấm micro rồi nói lại.")
+                self.complete(2, "Couldn't hear a command. Click the mic and try again.")
             } else {
                 self.complete(1, self.latest)
             }
@@ -138,24 +138,24 @@ public func skyVoiceStart(_ locale: UnsafePointer<CChar>, _ id: UInt64, _ callba
     let language = String(cString: locale)
     DispatchQueue.main.async {
         voiceGeneration = id
-        VoiceSession.active?.complete(2, "Đã ngừng nghe.")
+        VoiceSession.active?.complete(2, "Stopped listening.")
         AVCaptureDevice.requestAccess(for: .audio) { allowed in
             DispatchQueue.main.async {
                 guard voiceGeneration == id else { return }
                 guard allowed else {
-                    emit(callback, id, 2, "Cấp quyền Microphone cho Skydeck trong System Settings.")
+                    emit(callback, id, 2, "Grant Skydeck Microphone access in System Settings.")
                     return
                 }
                 SFSpeechRecognizer.requestAuthorization { status in
                     DispatchQueue.main.async {
                         guard voiceGeneration == id else { return }
                         guard status == .authorized else {
-                            emit(callback, id, 2, "Cấp quyền Speech Recognition cho Skydeck trong System Settings.")
+                            emit(callback, id, 2, "Grant Skydeck Speech Recognition access in System Settings.")
                             return
                         }
                         guard let recognizer = SFSpeechRecognizer(locale: Locale(identifier: language)),
                               recognizer.isAvailable else {
-                            emit(callback, id, 2, "Apple Speech chưa sẵn sàng cho ngôn ngữ đã chọn.")
+                            emit(callback, id, 2, "Apple Speech isn't ready for the selected language.")
                             return
                         }
                         let session = VoiceSession(id: id, callback: callback, recognizer: recognizer)
@@ -174,7 +174,7 @@ public func skyVoiceStop(_ id: UInt64, _ cancel: Int32) {
         guard voiceGeneration == id else { return }
         if cancel != 0 {
             voiceGeneration = 0
-            VoiceSession.active?.complete(2, "Đã ngừng nghe.")
+            VoiceSession.active?.complete(2, "Stopped listening.")
         } else if let session = VoiceSession.active {
             session.finish()
         } else {
@@ -195,7 +195,7 @@ public func skyVoiceFile(_ path: UnsafePointer<CChar>, _ locale: UnsafePointer<C
     DispatchQueue.main.async {
         guard let recognizer = SFSpeechRecognizer(locale: Locale(identifier: language)),
               recognizer.supportsOnDeviceRecognition else {
-            emit(callback, id, 2, "Mac chưa có nhận dạng ngoại tuyến cho \(language).")
+            emit(callback, id, 2, "This Mac has no offline recognition for \(language).")
             return
         }
         let request = SFSpeechURLRecognitionRequest(url: url)
@@ -296,14 +296,14 @@ public func skyVerifyPoint(_ window: UInt32, _ x: Double, _ y: Double) -> Int32 
 public func skyScan(_ window: UInt32, _ id: UInt64, _ callback: @escaping SkyCallback) {
     Task.detached {
         guard CGPreflightScreenCaptureAccess() else {
-            emit(callback, id, 2, "Cấp Screen & System Audio Recording cho Skydeck rồi mở lại app.")
+            emit(callback, id, 2, "Grant Skydeck Screen & System Audio Recording, then reopen the app.")
             return
         }
         do {
             let content = try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: true)
             guard foregroundWindow() == window,
                   let target = content.windows.first(where: { $0.windowID == window }) else {
-                emit(callback, id, 2, "Cửa sổ đang đổi. Hãy mở ứng dụng cần thao tác rồi thử lại.")
+                emit(callback, id, 2, "The window is changing. Open the app you want to control and try again.")
                 return
             }
             let filter = SCContentFilter(desktopIndependentWindow: target)
@@ -316,7 +316,7 @@ public func skyScan(_ window: UInt32, _ id: UInt64, _ callback: @escaping SkyCal
             let reading = try scan(image, window: window, frame: target.frame)
             emit(callback, id, 1, reading)
         } catch {
-            emit(callback, id, 2, "Không đọc được màn hình: \(error.localizedDescription)")
+            emit(callback, id, 2, "Couldn't read the screen: \(error.localizedDescription)")
         }
     }
 }
@@ -327,7 +327,7 @@ public func skyScanFile(_ rawPath: UnsafePointer<CChar>, _ id: UInt64, _ callbac
     do {
         guard let source = CGImageSourceCreateWithURL(URL(fileURLWithPath: path) as CFURL, nil),
               let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else {
-            emit(callback, id, 2, "Không mở được ảnh kiểm thử.")
+            emit(callback, id, 2, "Couldn't open the test image.")
             return
         }
         let frame = CGRect(x: 0, y: 0, width: image.width, height: image.height)

@@ -41,10 +41,10 @@ pub fn act(
     cancel: &AtomicBool,
 ) -> Result<String> {
     if !desktop::trusted() {
-        bail!("Cấp Accessibility cho Skydeck ở mục Quyền để cho phép điều khiển chuột.");
+        bail!("Grant Accessibility to Skydeck under Permissions to allow mouse control.");
     }
     if label.trim().is_empty() || label.chars().count() > 80 {
-        bail!("Hãy nói tên chính xác của nút cần thao tác.");
+        bail!("Say the exact name of the button to act on.");
     }
     if let Some(app) = app {
         desktop::launch_foreground(app)?;
@@ -52,7 +52,10 @@ pub fn act(
         while !native::front_matches(app.bundle())? {
             check_cancel(cancel)?;
             if Instant::now() >= deadline {
-                bail!("Không thấy cửa sổ {} ở trước màn hình.", app.name());
+                bail!(
+                    "Can't see a {} window at the front of the screen.",
+                    app.name()
+                );
             }
             std::thread::sleep(Duration::from_millis(100));
         }
@@ -60,18 +63,18 @@ pub fn act(
     let window = native::front_window()?;
     let reading = native::scan(window, cancel)?;
     if reading.window != window {
-        bail!("Cửa sổ đã đổi. Hãy nói lại thao tác.");
+        bail!("The window changed. Say the action again.");
     }
     let (x, y) = resolve(&reading.labels, label)?;
     check_cancel(cancel)?;
     if !native::verify(window, x, y)? {
         bail!(
-            "Vị trí của «{label}» đã đổi hoặc đang bị che. Hãy đưa nút ra vùng nhìn thấy rồi thử lại."
+            "The position of “{label}” changed or is covered. Bring the button into view and try again."
         );
     }
     let point = CGPoint::new(x, y);
     let source = CGEventSource::new(CGEventSourceStateID::CombinedSessionState)
-        .map_err(|_| anyhow::anyhow!("macOS không tạo được sự kiện chuột."))?;
+        .map_err(|_| anyhow::anyhow!("macOS couldn't create the mouse event."))?;
     let move_event = make_event(source.clone(), CGEventType::MouseMoved, point)?;
     let click_events = match operation {
         MouseOperation::Click => Some((
@@ -83,50 +86,50 @@ pub fn act(
     check_cancel(cancel)?;
     fly_agent_cursor(x, y, label, cancel)?;
     CGDisplay::warp_mouse_cursor_position(point)
-        .map_err(|code| anyhow::anyhow!("macOS không di chuyển được chuột ({code})."))?;
+        .map_err(|code| anyhow::anyhow!("macOS couldn't move the mouse ({code})."))?;
     move_event.post(CGEventTapLocation::HID);
     if let Some((down, up)) = click_events {
         check_cancel(cancel)?;
         if !native::verify(window, x, y)? {
-            bail!("Cửa sổ đã đổi sau khi di chuyển chuột.");
+            bail!("The window changed after the mouse moved.");
         }
         down.post(CGEventTapLocation::HID);
         up.post(CGEventTapLocation::HID);
         native::ui_pointer(x, y, 1, label);
     }
     Ok(match operation {
-        MouseOperation::Click => format!("Đã đưa chuột đến «{label}» và bấm."),
-        MouseOperation::Move => format!("Đã đưa chuột đến «{label}»."),
+        MouseOperation::Click => format!("Moved the mouse to “{label}” and clicked."),
+        MouseOperation::Move => format!("Moved the mouse to “{label}”."),
     })
 }
 
 pub fn scroll(direction: ScrollDirection, cancel: &AtomicBool) -> Result<String> {
     if !desktop::trusted() {
-        bail!("Cấp Accessibility cho Skydeck ở mục Quyền để cho phép cuộn.");
+        bail!("Grant Accessibility to Skydeck under Permissions to allow scrolling.");
     }
     let window = native::front_window()?;
     let source = CGEventSource::new(CGEventSourceStateID::CombinedSessionState)
-        .map_err(|_| anyhow::anyhow!("macOS không tạo được sự kiện chuột."))?;
+        .map_err(|_| anyhow::anyhow!("macOS couldn't create the mouse event."))?;
     let cursor = CGEvent::new(source.clone())
-        .map_err(|_| anyhow::anyhow!("Không đọc được vị trí chuột."))?
+        .map_err(|_| anyhow::anyhow!("Couldn't read the mouse position."))?
         .location();
     if !native::verify(window, cursor.x, cursor.y)? {
-        bail!("Đưa chuột vào cửa sổ cần cuộn trước khi nói lệnh.");
+        bail!("Move the mouse over the window to scroll before giving the command.");
     }
     let pixels = match direction {
         ScrollDirection::Up => 400,
         ScrollDirection::Down => -400,
     };
     let wheel = CGEvent::new_scroll_event(source, ScrollEventUnit::PIXEL, 1, pixels, 0, 0)
-        .map_err(|_| anyhow::anyhow!("macOS không tạo được sự kiện cuộn."))?;
+        .map_err(|_| anyhow::anyhow!("macOS couldn't create the scroll event."))?;
     check_cancel(cancel)?;
     wheel.post(CGEventTapLocation::HID);
-    Ok("Đã cuộn cửa sổ tại vị trí chuột.".into())
+    Ok("Scrolled the window at the mouse position.".into())
 }
 
 fn check_cancel(cancel: &AtomicBool) -> Result<()> {
     if cancel.load(Ordering::Acquire) {
-        bail!("Đã dừng trước thao tác chuột.");
+        bail!("Stopped before the mouse action.");
     }
     Ok(())
 }
@@ -134,7 +137,7 @@ fn check_cancel(cancel: &AtomicBool) -> Result<()> {
 fn make_event(source: CGEventSource, kind: CGEventType, point: CGPoint) -> Result<CGEvent> {
     CGEvent::new_mouse_event(source, kind, point, CGMouseButton::Left)
         .ok()
-        .context("macOS không tạo được sự kiện chuột.")
+        .context("macOS couldn't create the mouse event.")
 }
 
 /// Snaps a model-estimated point to the OCR text matching `target` in the focused
@@ -196,8 +199,8 @@ pub fn resolve(labels: &[Label], target: &str) -> Result<(f64, f64)> {
     }
     match points.as_slice() {
         [point] => Ok(*point),
-        [] => bail!("Không thấy nhãn «{target}» trong cửa sổ đang mở."),
-        _ => bail!("Thấy nhiều vị trí «{target}». Hãy dùng tên nút riêng biệt hơn."),
+        [] => bail!("Can't find the label “{target}” in the open window."),
+        _ => bail!("Found multiple positions for “{target}”. Use a more distinctive button name."),
     }
 }
 
@@ -343,19 +346,19 @@ pub fn held_button() -> Option<Button> {
 
 fn source() -> Result<CGEventSource> {
     CGEventSource::new(CGEventSourceStateID::CombinedSessionState)
-        .map_err(|_| anyhow::anyhow!("macOS không tạo được sự kiện chuột."))
+        .map_err(|_| anyhow::anyhow!("macOS couldn't create the mouse event."))
 }
 
 fn pointer() -> Result<CGPoint> {
     Ok(CGEvent::new(source()?)
-        .map_err(|_| anyhow::anyhow!("Không đọc được vị trí chuột."))?
+        .map_err(|_| anyhow::anyhow!("Couldn't read the mouse position."))?
         .location())
 }
 
 fn post_mouse(kind: CGEventType, point: CGPoint, button: Button, clicks: i64) -> Result<()> {
     let event = CGEvent::new_mouse_event(source()?, kind, point, button.cg())
         .ok()
-        .context("macOS không tạo được sự kiện chuột.")?;
+        .context("macOS couldn't create the mouse event.")?;
     if clicks > 0 {
         event.set_integer_value_field(EventField::MOUSE_EVENT_CLICK_STATE, clicks);
     }
@@ -420,10 +423,10 @@ pub fn screen_action(
 ) -> Result<()> {
     check_cancel(cancel)?;
     if !desktop::trusted() {
-        bail!("Cấp quyền Accessibility cho Skydeck để điều khiển chuột.");
+        bail!("Grant Accessibility permission to Skydeck to control the mouse.");
     }
     if !crate::capture::verify(display.id, x, y)? {
-        bail!("Điểm thao tác nằm ngoài màn hình chia sẻ hoặc dưới thanh Skydeck.");
+        bail!("The target point is outside the shared screen or under the Skydeck bar.");
     }
     let point = CGPoint::new(x, y);
     // While a button is held the cursor must travel (a warp would drop the drag).
@@ -434,20 +437,20 @@ pub fn screen_action(
     } else {
         wait_flight(flight, cancel)?;
         if !crate::capture::verify(display.id, x, y)? {
-            bail!("Điểm thao tác đã bị che trong lúc di chuyển chuột.");
+            bail!("The target point was covered while the mouse was moving.");
         }
         // Jump next to the target (crossing the screen could pop the Dock or trigger
         // other hovers on the way), then glide the last stretch so hover handlers fire.
         let near = CGPoint::new(x - 28.0, y - 18.0);
         CGDisplay::warp_mouse_cursor_position(near)
-            .map_err(|code| anyhow::anyhow!("macOS không di chuyển được chuột ({code})."))?;
+            .map_err(|code| anyhow::anyhow!("macOS couldn't move the mouse ({code})."))?;
         glide(point, Duration::from_millis(70), cancel)?;
     }
     match action {
         ScreenAction::Move => {}
         ScreenAction::Click { button, count } => {
             if held_button().is_some() {
-                bail!("Đang giữ chuột; dùng release trước khi bấm.");
+                bail!("Mouse button is held; use release before clicking.");
             }
             let (down, up, _) = button.kinds();
             for click in 1..=i64::from(count.clamp(1, 3)) {
@@ -470,7 +473,7 @@ pub fn screen_action(
         }
         ScreenAction::Drag { button, to } => {
             if !crate::capture::verify(display.id, to.0, to.1)? {
-                bail!("Điểm thả nằm ngoài màn hình chia sẻ.");
+                bail!("The drop point is outside the shared screen.");
             }
             press_button(button, point)?;
             native::ui_pointer(x, y, 4, label);
@@ -492,7 +495,7 @@ pub fn screen_action(
 
 fn press_button(button: Button, point: CGPoint) -> Result<()> {
     if held().button.is_some() {
-        bail!("Đang giữ một nút chuột; dùng release trước.");
+        bail!("A mouse button is held; use release first.");
     }
     post_mouse(button.kinds().0, point, button, 1)?;
     held().button = Some(button);
@@ -521,7 +524,7 @@ pub fn scroll_by(dy: i32, dx: i32, cancel: &AtomicBool) -> Result<()> {
     let dy = dy.clamp(-6000, 6000);
     let dx = dx.clamp(-6000, 6000);
     if dy == 0 && dx == 0 {
-        bail!("Cần lượng cuộn khác 0.");
+        bail!("Scroll amount must be non-zero.");
     }
     let steps = ((dy.abs().max(dx.abs()) / 60) as u32).clamp(3, 12) as i32;
     let source = source()?;
@@ -533,7 +536,7 @@ pub fn scroll_by(dy: i32, dx: i32, cancel: &AtomicBool) -> Result<()> {
         sent_y += y;
         sent_x += x;
         let event = CGEvent::new_scroll_event(source.clone(), ScrollEventUnit::PIXEL, 2, y, x, 0)
-            .map_err(|_| anyhow::anyhow!("macOS không tạo được sự kiện cuộn."))?;
+            .map_err(|_| anyhow::anyhow!("macOS couldn't create the scroll event."))?;
         event.set_flags(held_flags());
         event.post(CGEventTapLocation::HID);
         std::thread::sleep(Duration::from_millis(14));
@@ -544,7 +547,7 @@ pub fn scroll_by(dy: i32, dx: i32, cancel: &AtomicBool) -> Result<()> {
 /// Holds keys/modifiers (e.g. `shift`, `cmd`, `alt+shift`, `a`) until `release_all`.
 pub fn hold_keys(combo: &str) -> Result<String> {
     if !desktop::trusted() {
-        bail!("Cấp quyền Accessibility cho Skydeck để giữ phím.");
+        bail!("Grant Accessibility permission to Skydeck to hold keys.");
     }
     let parts = crate::keyboard::parse_hold(combo)?;
     let source = source()?;
@@ -556,12 +559,12 @@ pub fn hold_keys(combo: &str) -> Result<String> {
         state.flags |= flag.bits();
         let event = CGEvent::new_keyboard_event(source.clone(), code, true)
             .ok()
-            .context("macOS không tạo được sự kiện bàn phím.")?;
+            .context("macOS couldn't create the keyboard event.")?;
         event.set_flags(CGEventFlags::from_bits_truncate(state.flags));
         event.post(CGEventTapLocation::HID);
         state.keys.push(code);
     }
-    Ok(format!("Đang giữ {}.", combo.trim()))
+    Ok(format!("Holding {}.", combo.trim()))
 }
 
 /// Lets go of every key, modifier and mouse button held for the model.
@@ -582,9 +585,9 @@ pub fn release_all() -> Result<String> {
         }
     }
     Ok(if mouse || !keys.is_empty() {
-        "Đã thả mọi phím và nút chuột.".into()
+        "Released all keys and mouse buttons.".into()
     } else {
-        "Không có gì đang được giữ.".into()
+        "Nothing is being held.".into()
     })
 }
 

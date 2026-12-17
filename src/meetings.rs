@@ -29,18 +29,18 @@ pub fn next_teams_meeting(cancel: &AtomicBool) -> Result<String> {
 
 fn read_calendar(cancel: &AtomicBool) -> Result<String> {
     // EventKit stays on this worker. Its permission callback only sends a boolean.
-    let class = AnyClass::get(c"EKEventStore").context("Không tìm thấy EventKit trên macOS.")?;
+    let class = AnyClass::get(c"EKEventStore").context("EventKit not found on macOS.")?;
     let status: isize = unsafe { msg_send![class, authorizationStatusForEntityType: EVENT_ENTITY] };
     let store: Retained<AnyObject> = unsafe { msg_send![class, new] };
     match status {
         FULL_ACCESS => {}
         NOT_DETERMINED => request_access(&store, cancel)?,
         _ => bail!(
-            "Chưa có quyền đọc Calendar. Cho phép Skydeck trong System Settings → Privacy & Security → Calendars."
+            "No permission to read Calendar. Allow Skydeck in System Settings → Privacy & Security → Calendars."
         ),
     }
     if cancel.load(Ordering::Acquire) {
-        bail!("Đã dừng trước khi đọc lịch.");
+        bail!("Stopped before reading the calendar.");
     }
 
     let start = NSDate::date();
@@ -56,7 +56,7 @@ fn read_calendar(cancel: &AtomicBool) -> Result<String> {
     let mut next = None;
     for event in events.iter() {
         if cancel.load(Ordering::Acquire) {
-            bail!("Đã dừng đọc lịch.");
+            bail!("Stopped reading the calendar.");
         }
         let all_day: Bool = unsafe { msg_send![&*event, isAllDay] };
         if all_day.as_bool() {
@@ -85,14 +85,14 @@ fn read_calendar(cancel: &AtomicBool) -> Result<String> {
                 end.map(|date| date.timeIntervalSince1970()),
                 title
                     .map(|title| title.to_string())
-                    .unwrap_or_else(|| "Cuộc họp Teams".into()),
+                    .unwrap_or_else(|| "Teams meeting".into()),
             ));
         }
     }
 
     Ok(match next {
         Some((start, end, title)) => {
-            let start = local_time(start).context("Giờ bắt đầu cuộc họp không hợp lệ.")?;
+            let start = local_time(start).context("Invalid meeting start time.")?;
             let end = end.and_then(local_time);
             let period = end.map_or_else(
                 || start.format("%H:%M %d/%m/%Y").to_string(),
@@ -104,10 +104,10 @@ fn read_calendar(cancel: &AtomicBool) -> Result<String> {
                     )
                 },
             );
-            format!("{title}\n{period} · Lịch macOS")
+            format!("{title}\n{period} · macOS Calendar")
         }
         None => {
-            "Không tìm thấy sự kiện có link Teams trong 7 ngày tới ở lịch đã đồng bộ vào macOS."
+            "No event with a Teams link found in the next 7 days in the calendar synced to macOS."
                 .into()
         }
     })
@@ -126,12 +126,14 @@ fn request_access(store: &AnyObject, cancel: &AtomicBool) -> Result<()> {
         match receive.recv_timeout(Duration::from_millis(150)) {
             Ok(true) => return Ok(()),
             Ok(false) | Err(mpsc::RecvTimeoutError::Disconnected) => {
-                bail!("Skydeck chưa được phép đọc Calendar. Kiểm tra quyền trong System Settings.")
+                bail!(
+                    "Skydeck isn't allowed to read Calendar. Check the permission in System Settings."
+                )
             }
             Err(mpsc::RecvTimeoutError::Timeout) => {}
         }
     }
-    bail!("Chưa đọc lịch. Bạn có thể thử lại sau khi cấp quyền Calendar.")
+    bail!("Couldn't read the calendar. You can try again after granting Calendar permission.")
 }
 
 fn local_time(timestamp: f64) -> Option<DateTime<Local>> {

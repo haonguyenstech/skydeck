@@ -51,9 +51,9 @@ impl Capture {
         let id = NEXT.fetch_add(1, Ordering::Relaxed);
         let mut active = ACTIVE
             .lock()
-            .map_err(|_| anyhow!("Không mở được luồng capture."))?;
+            .map_err(|_| anyhow!("Couldn't open the capture stream."))?;
         if active.is_some() {
-            return Err(anyhow!("Một phiên capture đang chạy."));
+            return Err(anyhow!("A capture session is already running."));
         }
         *active = Some((id, send));
         unsafe { (bridge.start)(id, callback) };
@@ -88,7 +88,7 @@ fn load_bridge() -> Result<Bridge> {
         .filter(|path| path.is_file())
         .unwrap_or_else(|| PathBuf::from(env!("SKYDECK_NATIVE_DYLIB")));
     unsafe {
-        let library = Library::new(path).context("Không tải được bộ capture macOS")?;
+        let library = Library::new(path).context("Couldn't load the macOS capture library")?;
         Ok(Bridge {
             start: *library.get(b"sky_live_start")?,
             stop: *library.get(b"sky_live_stop")?,
@@ -116,7 +116,7 @@ extern "C" fn callback(id: u64, kind: i32, input: *const c_char) {
     let message = match kind {
         10 => match serde_json::from_str(&data) {
             Ok(display) => Media::Display(display),
-            Err(_) => Media::Error("Không xác định được vùng màn hình.".into()),
+            Err(_) => Media::Error("Couldn't determine the screen region.".into()),
         },
         11 => Media::Audio(data),
         12 => Media::Video(data),

@@ -17,12 +17,12 @@ const MAX_TEXT: usize = 600;
 fn source() -> Result<CGEventSource> {
     CGEventSource::new(CGEventSourceStateID::CombinedSessionState)
         .ok()
-        .context("macOS không tạo được sự kiện bàn phím.")
+        .context("macOS couldn't create the keyboard event.")
 }
 
 fn check(cancel: &AtomicBool) -> Result<()> {
     if cancel.load(Ordering::Acquire) {
-        bail!("Đã dừng trước khi gõ phím.");
+        bail!("Stopped before typing.");
     }
     Ok(())
 }
@@ -30,21 +30,21 @@ fn check(cancel: &AtomicBool) -> Result<()> {
 /// Types `text` into whatever has keyboard focus, independent of keyboard layout.
 pub fn type_text(text: &str, cancel: &AtomicBool) -> Result<String> {
     if !desktop::trusted() {
-        bail!("Cấp quyền Accessibility cho Skydeck để gõ phím.");
+        bail!("Grant Accessibility permission to Skydeck to type.");
     }
     let text = text.replace("\r\n", "\n");
     let count = text.chars().count();
     if count == 0 {
-        bail!("Không có nội dung để gõ.");
+        bail!("No text to type.");
     }
     if count > MAX_TEXT {
-        bail!("Đoạn cần gõ quá dài (tối đa {MAX_TEXT} ký tự).");
+        bail!("The text to type is too long (max {MAX_TEXT} characters).");
     }
     if crate::native::text_needs_paste() {
         check(cancel)?;
         crate::native::paste_text(&text)?;
         return Ok(format!(
-            "Đã nhập {count} ký tự (dán qua clipboard vì bộ gõ tiếng Việt đang bật)."
+            "Entered {count} characters (pasted via the clipboard because a Vietnamese input method is active)."
         ));
     }
     let source = source()?;
@@ -62,7 +62,7 @@ pub fn type_text(text: &str, cancel: &AtomicBool) -> Result<String> {
             for down in [true, false] {
                 let event = CGEvent::new_keyboard_event(source.clone(), 0, down)
                     .ok()
-                    .context("macOS không tạo được sự kiện bàn phím.")?;
+                    .context("macOS couldn't create the keyboard event.")?;
                 event.set_string_from_utf16_unchecked(units);
                 event.post(CGEventTapLocation::HID);
             }
@@ -72,7 +72,7 @@ pub fn type_text(text: &str, cancel: &AtomicBool) -> Result<String> {
             tap(&source, KEY_RETURN, CGEventFlags::CGEventFlagNull)?;
         }
     }
-    Ok(format!("Đã gõ {count} ký tự."))
+    Ok(format!("Typed {count} characters."))
 }
 
 const KEY_RETURN: u16 = 0x24;
@@ -80,19 +80,19 @@ const KEY_RETURN: u16 = 0x24;
 /// Presses one key or shortcut, e.g. `cmd+space`, `cmd+shift+4`, `escape`, `down`.
 pub fn press(combo: &str, cancel: &AtomicBool) -> Result<String> {
     if !desktop::trusted() {
-        bail!("Cấp quyền Accessibility cho Skydeck để bấm phím.");
+        bail!("Grant Accessibility permission to Skydeck to press keys.");
     }
     let (key, flags) = parse(combo)?;
     check(cancel)?;
     tap(&source()?, key, flags)?;
-    Ok(format!("Đã bấm {}.", combo.trim()))
+    Ok(format!("Pressed {}.", combo.trim()))
 }
 
 fn tap(source: &CGEventSource, key: u16, flags: CGEventFlags) -> Result<()> {
     for down in [true, false] {
         let event = CGEvent::new_keyboard_event(source.clone(), key, down)
             .ok()
-            .context("macOS không tạo được sự kiện bàn phím.")?;
+            .context("macOS couldn't create the keyboard event.")?;
         event.set_flags(flags | crate::mouse::held_flags());
         event.post(CGEventTapLocation::HID);
     }
@@ -108,7 +108,7 @@ pub fn parse(combo: &str) -> Result<(u16, CGEventFlags)> {
         .filter(|part| !part.is_empty())
         .collect();
     let Some((key, modifiers)) = parts.split_last() else {
-        bail!("Thiếu tên phím.");
+        bail!("Missing key name.");
     };
     let mut flags = CGEventFlags::CGEventFlagNull;
     for modifier in modifiers {
@@ -118,10 +118,10 @@ pub fn parse(combo: &str) -> Result<(u16, CGEventFlags)> {
             "alt" | "option" | "opt" | "⌥" => CGEventFlags::CGEventFlagAlternate,
             "ctrl" | "control" | "⌃" => CGEventFlags::CGEventFlagControl,
             "fn" => CGEventFlags::CGEventFlagSecondaryFn,
-            other => bail!("Không nhận ra phím bổ trợ «{other}»."),
+            other => bail!("Unrecognized modifier key “{other}”."),
         };
     }
-    let code = keycode(key).with_context(|| format!("Không nhận ra phím «{key}»."))?;
+    let code = keycode(key).with_context(|| format!("Unrecognized key “{key}”."))?;
     Ok((code, flags))
 }
 
@@ -148,13 +148,13 @@ pub fn parse_hold(combo: &str) -> Result<Vec<(u16, CGEventFlags)>> {
         keys.push(match modifier {
             Some(found) => found,
             None => (
-                keycode(part).with_context(|| format!("Không nhận ra phím «{part}»."))?,
+                keycode(part).with_context(|| format!("Unrecognized key “{part}”."))?,
                 CGEventFlags::CGEventFlagNull,
             ),
         });
     }
     if keys.is_empty() {
-        bail!("Thiếu tên phím cần giữ.");
+        bail!("Missing the name of the key to hold.");
     }
     Ok(keys)
 }

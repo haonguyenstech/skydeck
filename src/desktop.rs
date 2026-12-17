@@ -58,7 +58,7 @@ pub fn execute(action: &Action, interactive: bool, cancel: &AtomicBool) -> Resul
     match action {
         Action::Open { app } => {
             launch_app(*app, interactive)?;
-            Ok(format!("Đã yêu cầu macOS mở {}.", app.name()))
+            Ok(format!("Asked macOS to open {}.", app.name()))
         }
         Action::TeamsCalendar => open_teams_calendar(cancel),
         Action::NextTeamsMeeting => crate::meetings::next_teams_meeting(cancel),
@@ -88,10 +88,10 @@ fn launch_app(app: App, foreground: bool) -> Result<()> {
     let output = command
         .args(["-b", app.bundle()])
         .output()
-        .context("Không gọi được Launch Services")?;
+        .context("Couldn't call Launch Services")?;
     if !output.status.success() {
         bail!(
-            "macOS không mở được {}. Kiểm tra app đã cài chưa.",
+            "macOS couldn't open {}. Check that the app is installed.",
             app.name()
         );
     }
@@ -102,16 +102,16 @@ fn launch_app(app: App, foreground: bool) -> Result<()> {
 pub fn open_named(name: &str) -> Result<String> {
     let name = name.trim();
     if name.is_empty() || name.chars().count() > 80 || name.contains(['/', '\0']) {
-        bail!("Không nhận ra app để mở.");
+        bail!("Couldn't recognize the app to open.");
     }
     let output = Command::new("/usr/bin/open")
         .args(["-a", name])
         .output()
-        .context("Không gọi được Launch Services")?;
+        .context("Couldn't call Launch Services")?;
     if !output.status.success() {
-        bail!("macOS không tìm thấy app «{name}». Kiểm tra tên app đã cài.");
+        bail!("macOS couldn't find the app “{name}”. Check the installed app name.");
     }
-    Ok(format!("Đã mở {name}."))
+    Ok(format!("Opened {name}."))
 }
 
 fn teams_pid() -> Option<i32> {
@@ -132,26 +132,26 @@ fn open_teams_calendar(cancel: &AtomicBool) -> Result<String> {
     launch(App::Teams)?;
     if !trusted() {
         bail!(
-            "Đã mở Teams. Để mở Calendar tự động, cấp Accessibility cho Skydeck trong System Settings → Privacy & Security, rồi thử lại."
+            "Opened Teams. To open Calendar automatically, grant Accessibility to Skydeck in System Settings → Privacy & Security, then try again."
         );
     }
 
     let deadline = Instant::now() + Duration::from_secs(4);
     let pid = loop {
         if cancel.load(Ordering::Acquire) {
-            bail!("Đã dừng ở bước mở Teams.");
+            bail!("Stopped at the Teams-opening step.");
         }
         if let Some(pid) = teams_pid() {
             break pid;
         }
         if Instant::now() >= deadline {
-            bail!("Teams đang khởi động. Đợi cửa sổ xuất hiện rồi thử lại.");
+            bail!("Teams is starting. Wait for the window to appear, then try again.");
         }
         std::thread::sleep(Duration::from_millis(180));
     };
     let raw = unsafe { AXUIElementCreateApplication(pid) };
     if raw.is_null() {
-        bail!("Không truy cập được giao diện Teams.");
+        bail!("Couldn't access the Teams interface.");
     }
     let app = unsafe { CFType::wrap_under_create_rule(raw) };
     unsafe { AXUIElementSetMessagingTimeout(app.as_CFTypeRef(), 0.25) };
@@ -171,7 +171,7 @@ fn open_teams_calendar(cancel: &AtomicBool) -> Result<String> {
     let press = CFString::new("AXPress");
     for _ in 0..380 {
         if cancel.load(Ordering::Acquire) {
-            bail!("Đã dừng trước khi bấm tab Calendar.");
+            bail!("Stopped before clicking the Calendar tab.");
         }
         if Instant::now() >= deadline {
             break;
@@ -191,14 +191,15 @@ fn open_teams_calendar(cancel: &AtomicBool) -> Result<String> {
                 .is_some_and(|value| calendar_label(&value.to_string()))
         }) {
             if cancel.load(Ordering::Acquire) {
-                bail!("Đã dừng trước khi bấm tab Calendar.");
+                bail!("Stopped before clicking the Calendar tab.");
             }
             let result = unsafe {
                 AXUIElementPerformAction(element.as_CFTypeRef(), press.as_concrete_TypeRef())
             };
             if result == 0 {
                 return Ok(
-                    "Teams đã nhận thao tác mở Calendar. Bạn có thể xem lịch trong Teams.".into(),
+                    "Teams received the open-Calendar action. You can view the calendar in Teams."
+                        .into(),
                 );
             }
         }
@@ -212,7 +213,7 @@ fn open_teams_calendar(cancel: &AtomicBool) -> Result<String> {
         }
     }
     bail!(
-        "Đã mở Teams, nhưng chưa thấy nút Calendar có thể bấm qua Accessibility. Hãy mở tab Calendar trực tiếp trong Teams."
+        "Opened Teams, but couldn't find a Calendar button clickable via Accessibility. Open the Calendar tab directly in Teams."
     );
 }
 

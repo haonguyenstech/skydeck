@@ -44,7 +44,7 @@ final class ScreenFrames: NSObject, SCStreamOutput, SCStreamDelegate {
     }
 
     func stream(_ stream: SCStream, didStopWithError error: Error) {
-        emit(callback, id, 13, "Đã ngừng chia sẻ màn hình: \(error.localizedDescription)")
+        emit(callback, id, 13, "Screen sharing stopped: \(error.localizedDescription)")
     }
 }
 
@@ -109,7 +109,7 @@ final class LiveCapture: NSObject {
 
     func start() async {
         if CGPreflightScreenCaptureAccess() {
-            emit(callback, id, 14, "Đang mở quyền màn hình đã cấp…")
+            emit(callback, id, 14, "Opening the granted screen access…")
             if let content = try? await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true),
                let display = content.displays.first(where: { $0.displayID == LiveCapture.workingDisplay() })
                    ?? content.displays.first(where: { $0.displayID == CGMainDisplayID() }),
@@ -125,7 +125,7 @@ final class LiveCapture: NSObject {
         if #available(macOS 15.2, *) {
             presentPicker()
         } else {
-            fail("Mở System Settings → Screen & System Audio Recording và thêm Skydeck.app hiện tại.")
+            fail("Open System Settings → Screen & System Audio Recording and add the current Skydeck.app.")
         }
     }
 
@@ -142,21 +142,21 @@ final class LiveCapture: NSObject {
         picker.add(self)
         waitingForPicker = true
         picker.isActive = true
-        emit(callback, id, 14, "Chọn màn hình trong hộp thoại chia sẻ của macOS.")
+        emit(callback, id, 14, "Choose a screen in the macOS sharing dialog.")
         picker.present(using: .display)
     }
 
     func startCapture(_ filter: SCContentFilter, displayID: UInt32, redactOwnWindows: Bool) async {
-        emit(callback, id, 14, "Đang xin quyền microphone và mở luồng màn hình…")
+        emit(callback, id, 14, "Requesting microphone access and starting the screen stream…")
         let permitted = await AVCaptureDevice.requestAccess(for: .audio)
         guard LiveCapture.current === self else { return }
         guard permitted else {
-            fail("Cho phép Skydeck dùng Microphone trong System Settings.")
+            fail("Allow Skydeck to use the Microphone in System Settings.")
             return
         }
         let rect = CGDisplayBounds(displayID)
         guard !rect.isEmpty, CGDisplayIsActive(displayID) != 0 else {
-            fail("Màn hình đã chọn không còn kết nối.")
+            fail("The selected display is no longer connected.")
             return
         }
         do {
@@ -175,7 +175,7 @@ final class LiveCapture: NSObject {
             let input = engine.inputNode
             let format = input.outputFormat(forBus: 0)
             guard let encoder = PCMEncoder(input: format) else {
-                fail("Không đọc được định dạng của microphone.")
+                fail("Couldn't read the microphone format.")
                 return
             }
             input.installTap(onBus: 0, bufferSize: 2048, format: format) { [id, callback] sample, _ in
@@ -198,7 +198,7 @@ final class LiveCapture: NSObject {
                 stop()
                 presentPicker()
             } else {
-                fail("Không mở được luồng màn hình hoặc microphone: \(error.localizedDescription)")
+                fail("Couldn't start the screen or microphone stream: \(error.localizedDescription)")
             }
         }
     }
@@ -276,7 +276,7 @@ final class LiveCapture: NSObject {
             emit(callback, id, 10, String(decoding: try LiveCapture.geometry(next, rect), as: UTF8.self))
             try? await old?.stopCapture()
         } catch {
-            emit(callback, id, 14, "Không chuyển được sang màn hình đang dùng: \(error.localizedDescription)")
+            emit(callback, id, 14, "Couldn't switch to the active display: \(error.localizedDescription)")
         }
     }
 
@@ -310,7 +310,7 @@ extension LiveCapture: SCContentSharingPickerObserver {
     nonisolated func contentSharingPicker(_ picker: SCContentSharingPicker, didCancelFor stream: SCStream?) {
         DispatchQueue.main.async { [weak self] in
             guard let self, LiveCapture.current === self, self.waitingForPicker else { return }
-            self.fail("Đã hủy chia sẻ màn hình. Bấm Bắt đầu Live để chọn lại.")
+            self.fail("Screen sharing was canceled. Click Start Live to choose again.")
         }
     }
 
@@ -320,7 +320,7 @@ extension LiveCapture: SCContentSharingPickerObserver {
             guard let self, LiveCapture.current === self, self.waitingForPicker else { return }
             self.waitingForPicker = false
             guard #available(macOS 15.2, *), let display = filter.includedDisplays.first else {
-                self.fail("Hãy chọn một màn hình để Skydeck định vị được con trỏ.")
+                self.fail("Choose a screen so Skydeck can locate the cursor.")
                 return
             }
             Task { await self.startCapture(filter, displayID: display.displayID, redactOwnWindows: true) }
@@ -330,7 +330,7 @@ extension LiveCapture: SCContentSharingPickerObserver {
     nonisolated func contentSharingPickerStartDidFailWithError(_ error: Error) {
         DispatchQueue.main.async { [weak self] in
             guard let self, LiveCapture.current === self, self.waitingForPicker else { return }
-            self.fail("Không mở được hộp thoại chia sẻ: \(error.localizedDescription)")
+            self.fail("Couldn't open the sharing dialog: \(error.localizedDescription)")
         }
     }
 }

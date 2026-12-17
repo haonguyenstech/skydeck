@@ -95,7 +95,7 @@ impl Bridge {
             .filter(|path| path.is_file())
             .unwrap_or_else(|| PathBuf::from(env!("SKYDECK_NATIVE_DYLIB")));
         unsafe {
-            let library = Library::new(&path).context("Không tải được bridge macOS")?;
+            let library = Library::new(&path).context("Couldn't load the macOS bridge")?;
             Ok(Self {
                 start_voice: *library.get(b"sky_voice_start")?,
                 stop_voice: *library.get(b"sky_voice_stop")?,
@@ -138,7 +138,7 @@ impl Session {
         SUBSCRIPTIONS
             .get_or_init(Default::default)
             .lock()
-            .map_err(|_| anyhow!("Không tạo được phiên native"))?
+            .map_err(|_| anyhow!("Couldn't create the native session"))?
             .insert(id, Subscription { sender, wake });
         Ok(Self { id, events })
     }
@@ -153,15 +153,17 @@ impl Session {
         let deadline = Instant::now() + timeout;
         loop {
             if cancel.load(Ordering::Acquire) {
-                bail!("Đã dừng trước thao tác chuột.");
+                bail!("Stopped before the mouse action.");
             }
             if Instant::now() >= deadline {
-                bail!("Đọc màn hình quá thời gian chờ.");
+                bail!("Screen reading timed out.");
             }
             match self.events.recv_timeout(Duration::from_millis(60)) {
                 Ok(Event::Final(text)) => return Ok(text),
                 Ok(Event::Error(text)) => bail!("{text}"),
-                Err(mpsc::RecvTimeoutError::Disconnected) => bail!("Phiên đọc màn hình đã đóng."),
+                Err(mpsc::RecvTimeoutError::Disconnected) => {
+                    bail!("The screen-reading session has closed.")
+                }
                 _ => {}
             }
         }
@@ -231,13 +233,13 @@ pub fn voice_file(path: &str, locale: &str) -> Result<String> {
             true,
         );
     }
-    bail!("Nhận dạng file audio quá thời gian chờ.")
+    bail!("Audio file recognition timed out.")
 }
 
 pub fn front_window() -> Result<u32> {
     let window = unsafe { (bridge()?.front_window)() };
     if window == 0 {
-        bail!("Không thấy cửa sổ có thể thao tác.");
+        bail!("No actionable window found.");
     }
     Ok(window)
 }
@@ -327,7 +329,7 @@ pub fn ui_pointer(x: f64, y: f64, kind: i32, label: &str) -> u64 {
 /// Outcome of a confirm countdown shown before a consequential action.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Review {
-    /// The user pressed Tab / "Làm ngay".
+    /// The user pressed Tab / "Act now".
     Now,
     /// The countdown ran out without objection.
     Expired,
@@ -387,7 +389,7 @@ pub fn paste_text(text: &str) -> Result<()> {
     let bridge = bridge()?;
     let text = CString::new(text.replace('\0', ""))?;
     if unsafe { (bridge.paste_text)(text.as_ptr()) } != 1 {
-        bail!("macOS không dán được văn bản.");
+        bail!("macOS couldn't paste the text.");
     }
     Ok(())
 }

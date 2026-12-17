@@ -397,7 +397,7 @@ impl Link {
                     let reason = event
                         .pointer("/response/status_details/error/message")
                         .and_then(Value::as_str)
-                        .unwrap_or("phản hồi thất bại");
+                        .unwrap_or("response failed");
                     bail!("OpenAI Realtime: {reason}");
                 }
                 if let Some(usage) = event.pointer("/response/usage") {
@@ -436,7 +436,7 @@ impl Link {
                 let detail = event
                     .pointer("/error/message")
                     .and_then(Value::as_str)
-                    .unwrap_or("lỗi không rõ");
+                    .unwrap_or("unknown error");
                 let ours = event
                     .pointer("/error/event_id")
                     .and_then(Value::as_str)
@@ -453,9 +453,9 @@ impl Link {
                     }
                     "response_cancel_not_active" | "input_audio_buffer_commit_empty" => json!({}),
                     "insufficient_quota" => bail!(
-                        "OpenAI báo hết hạn mức (quota) của API key. Kiểm tra billing ở platform.openai.com."
+                        "OpenAI reports the API key's quota is exhausted. Check billing at platform.openai.com."
                     ),
-                    _ => return Err(anyhow!("OpenAI Realtime báo lỗi: {detail}")),
+                    _ => return Err(anyhow!("OpenAI Realtime reported an error: {detail}")),
                 }
             }
             _ => json!({}),
@@ -472,7 +472,9 @@ pub fn is_ready(event: &Value) -> Result<bool> {
                 .pointer("/error/message")
                 .and_then(Value::as_str)
                 .unwrap_or_default();
-            Err(anyhow!("OpenAI Realtime từ chối cấu hình phiên: {detail}"))
+            Err(anyhow!(
+                "OpenAI Realtime rejected the session setup: {detail}"
+            ))
         }
         _ => Ok(false),
     }
@@ -485,10 +487,10 @@ pub fn request(
     use tokio_tungstenite::tungstenite::{client::IntoClientRequest, http::HeaderValue};
     let mut request = url
         .into_client_request()
-        .context("URL OpenAI Realtime không hợp lệ")?;
+        .context("Invalid OpenAI Realtime URL")?;
     request.headers_mut().insert(
         "Authorization",
-        HeaderValue::from_str(&format!("Bearer {key}")).context("API key không hợp lệ")?,
+        HeaderValue::from_str(&format!("Bearer {key}")).context("Invalid API key")?,
     );
     Ok(request)
 }

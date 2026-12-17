@@ -55,14 +55,27 @@ struct Socket {
     link: Option<openai_rt::Link>,
 }
 
+/// How an action message should be shown: still running, succeeded or failed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ActionState {
+    Progress,
+    Done,
+    Failed,
+}
+
 pub enum Update {
     Status(String),
+    /// The session is listening and sharing the screen.
+    Listening,
     Input(String),
     Output(String),
     ResetInput,
     ResetOutput,
-    Action(String),
-    Counters { audio: u32, frames: u32 },
+    Action(String, ActionState),
+    Counters {
+        audio: u32,
+        frames: u32,
+    },
     Tokens(u64),
     Level(f32),
     End(Option<String>),
@@ -116,7 +129,7 @@ impl Session {
     pub fn send_text(&self, text: String) -> Result<()> {
         self.text
             .try_send(text)
-            .map_err(|_| anyhow!("Phiên Live chưa nhận được lệnh mới."))
+            .map_err(|_| anyhow!("The Live session has not received a new command."))
     }
 }
 
@@ -194,12 +207,12 @@ async fn connect_openai() -> Result<Socket> {
         tokio_tungstenite::connect_async(request),
     )
     .await
-    .map_err(|_| anyhow!("Kết nối OpenAI Realtime quá thời gian chờ."))?
+    .map_err(|_| anyhow!("The OpenAI Realtime connection timed out."))?
     .map_err(|error| match error {
         tokio_tungstenite::tungstenite::Error::Http(response) => {
-            anyhow!("OpenAI Realtime trả HTTP {}.", response.status())
+            anyhow!("OpenAI Realtime returned HTTP {}.", response.status())
         }
-        _ => anyhow!("Không kết nối được OpenAI Realtime."),
+        _ => anyhow!("Could not connect to OpenAI Realtime."),
     })?;
     let update = openai_rt::session_update(INSTRUCTION, &setup());
     send_raw(&mut wire, update).await?;
@@ -212,7 +225,7 @@ async fn connect_openai() -> Result<Socket> {
         }
     })
     .await
-    .map_err(|_| anyhow!("OpenAI Realtime chưa xác nhận cấu hình phiên."))??;
+    .map_err(|_| anyhow!("OpenAI Realtime did not confirm the session setup."))??;
     Ok(Socket {
         wire,
         link: Some(openai_rt::Link::default()),
@@ -228,19 +241,19 @@ async fn connect_gemini() -> Result<Wire> {
         tokio_tungstenite::connect_async(uri.as_str()),
     )
     .await
-    .map_err(|_| anyhow!("Kết nối Gemini Live quá thời gian chờ."))?
+    .map_err(|_| anyhow!("The Gemini Live connection timed out."))?
     .map_err(|error| match error {
         tokio_tungstenite::tungstenite::Error::Http(response) => {
-            anyhow!("Gemini Live trả HTTP {}.", response.status())
+            anyhow!("Gemini Live returned HTTP {}.", response.status())
         }
-        _ => anyhow!("Không kết nối được Gemini Live."),
+        _ => anyhow!("Could not connect to Gemini Live."),
     })?;
     send_raw(&mut socket, setup()).await?;
     let reply = timeout(Duration::from_secs(8), receive_raw(&mut socket))
         .await
-        .map_err(|_| anyhow!("Gemini Live chưa xác nhận phiên."))??;
+        .map_err(|_| anyhow!("Gemini Live did not confirm the session."))??;
     if reply.get("setupComplete").is_none() {
-        bail!("Gemini Live chưa chấp nhận cấu hình phiên.");
+        bail!("Gemini Live did not accept the session setup.");
     }
     Ok(socket)
 }
@@ -275,13 +288,13 @@ async fn send_raw(socket: &mut Wire, value: Value) -> Result<()> {
         socket.send(Message::text(value.to_string())),
     )
     .await
-    .map_err(|_| anyhow!("Gửi dữ liệu Live quá thời gian chờ."))?
-    .map_err(|_| anyhow!("Không gửi được dữ liệu tới Gemini Live."))
+    .map_err(|_| anyhow!("Sending Live data timed out."))?
+    .map_err(|_| anyhow!("Could not send data to Gemini Live."))
 }
 
 async fn receive_raw(socket: &mut Wire) -> Result<Value> {
     while let Some(message) = socket.next().await {
-        let message = message.map_err(|_| anyhow!("Kết nối Gemini Live bị ngắt."))?;
+        let message = message.map_err(|_| anyhow!("The Gemini Live connection was dropped."))?;
         let value: Value = match message {
             Message::Text(text) => serde_json::from_str(text.as_str())?,
             Message::Binary(data) => serde_json::from_slice(&data)?,
@@ -291,7 +304,7 @@ async fn receive_raw(socket: &mut Wire) -> Result<Value> {
                     .is_some_and(|value| value.reason.contains("exceeded your current quota"))
                 {
                     bail!(
-                        "Gemini báo hết hạn mức (quota) của API key. Thử lại sau hoặc kiểm tra gói/billing ở Google AI Studio."
+                        "Gemini reports the API key's quota is exhausted. Try again later or check the plan/billing in Google AI Studio."
                     );
                 }
                 let detail = frame
@@ -304,16 +317,16 @@ async fn receive_raw(socket: &mut Wire) -> Result<Value> {
                         }
                     })
                     .unwrap_or_default();
-                bail!("Gemini Live đã đóng phiên{detail}.");
+                bail!("Gemini Live closed the session{detail}.");
             }
             _ => continue,
         };
         if let Some(code) = value.pointer("/error/code").and_then(Value::as_u64) {
-            bail!("Gemini Live trả lỗi {code}.");
+            bail!("Gemini Live returned error {code}.");
         }
         return Ok(value);
     }
-    bail!("Gemini Live đã ngắt kết nối.")
+    bail!("Gemini Live disconnected.")
 }
 
 fn audio(packet: String) -> Value {
@@ -473,14 +486,14 @@ fn to_screen(display: Display, x: Option<f64>, y: Option<f64>) -> Result<(f64, f
             .map(|v| v.clamp(0.0, 999.0))
     };
     let (Some(x), Some(y)) = (valid(x), valid(y)) else {
-        bail!("Tọa độ ngoài màn hình.")
+        bail!("Coordinates are off the screen.")
     };
     if !display.width.is_finite()
         || !display.height.is_finite()
         || display.width <= 0.0
         || display.height <= 0.0
     {
-        bail!("Màn hình đã thay đổi.");
+        bail!("The screen has changed.");
     }
     Ok((
         display.x + x * display.width / 1000.0,
@@ -500,18 +513,18 @@ fn system_hotkey(name: &str, stop: &AtomicBool) -> Result<String> {
             Command::new("/usr/bin/open")
                 .args(["-a", "Mission Control", "--args", "1"])
                 .status()
-                .context("Không mở được Show Desktop.")?;
-            return Ok("Đã hiện màn hình nền.".into());
+                .context("Could not open Show Desktop.")?;
+            return Ok("Showed the desktop.".into());
         }
         "launchpad" | "apps" => {
             Command::new("/usr/bin/open")
                 .args(["-a", "Launchpad"])
                 .status()
                 .or_else(|_| Command::new("/usr/bin/open").args(["-a", "Apps"]).status())
-                .context("Không mở được Launchpad.")?;
-            return Ok("Đã mở Launchpad.".into());
+                .context("Could not open Launchpad.")?;
+            return Ok("Opened Launchpad.".into());
         }
-        other => bail!("Không có phím hệ thống «{other}»."),
+        other => bail!("No system key “{other}”."),
     };
     keyboard::press(combo, stop)
 }
@@ -537,19 +550,19 @@ impl Action {
         stop: &AtomicBool,
     ) -> Result<String> {
         if stop.load(Ordering::Acquire) {
-            bail!("Phiên đã dừng.");
+            bail!("The session has stopped.");
         }
         match self.action {
             Operation::OpenApp => {
                 let name = self.app.as_deref().unwrap_or_default().trim();
                 if let Some(app) = self.known_app() {
                     desktop::launch_foreground(app)?;
-                    return Ok(format!("Đã mở {}.", app.name()));
+                    return Ok(format!("Opened {}.", app.name()));
                 }
                 return desktop::open_named(name);
             }
             Operation::TypeText => {
-                let text = self.text.as_deref().context("Thiếu nội dung cần gõ.")?;
+                let text = self.text.as_deref().context("Missing the text to type.")?;
                 return keyboard::type_text(text, stop);
             }
             Operation::Key => {
@@ -557,7 +570,7 @@ impl Action {
                     .keys
                     .as_deref()
                     .or(self.text.as_deref())
-                    .context("Thiếu phím cần bấm.")?;
+                    .context("Missing the key to press.")?;
                 return keyboard::press(keys, stop);
             }
             Operation::HoldKey => {
@@ -565,15 +578,15 @@ impl Action {
                     .keys
                     .as_deref()
                     .or(self.text.as_deref())
-                    .context("Thiếu phím cần giữ.")?;
+                    .context("Missing the key to hold.")?;
                 return mouse::hold_keys(keys);
             }
             Operation::Release => return mouse::release_all(),
             Operation::MouseUp => {
                 return Ok(if mouse::release_mouse()? {
-                    "Đã thả nút chuột.".into()
+                    "Released the mouse button.".into()
                 } else {
-                    "Không có nút chuột nào đang giữ.".into()
+                    "No mouse button is being held.".into()
                 });
             }
             Operation::Wait => {
@@ -585,11 +598,11 @@ impl Action {
                 let deadline = Instant::now() + Duration::from_millis(ms as u64);
                 while Instant::now() < deadline {
                     if stop.load(Ordering::Acquire) {
-                        bail!("Phiên đã dừng.");
+                        bail!("The session has stopped.");
                     }
                     std::thread::sleep(Duration::from_millis(20));
                 }
-                return Ok(format!("Đã chờ {ms:.0} ms."));
+                return Ok(format!("Waited {ms:.0} ms."));
             }
             Operation::System => {
                 let name = self
@@ -597,18 +610,18 @@ impl Action {
                     .as_deref()
                     .or(self.keys.as_deref())
                     .or(self.label.as_deref());
-                return system_hotkey(name.context("Thiếu tên phím hệ thống.")?, stop);
+                return system_hotkey(name.context("Missing the system key name.")?, stop);
             }
             Operation::ClearInk => {
                 crate::native::ui_ink(&json!({"op": "clear"}));
-                return Ok("Đã xoá ghi chú trên màn hình.".into());
+                return Ok("Cleared the on-screen notes.".into());
             }
             Operation::Confirm => {
                 let label = self
                     .label
                     .as_deref()
                     .or(self.text.as_deref())
-                    .unwrap_or("thực hiện")
+                    .unwrap_or("proceed")
                     .trim();
                 let label: String = label.chars().take(40).collect();
                 let point = display.and_then(|d| to_screen(d, self.x, self.y).ok());
@@ -619,7 +632,7 @@ impl Action {
                     .clamp(1500.0, 15000.0) as u32;
                 return match crate::native::ui_review(&label, ms, point) {
                     crate::native::Review::Cancelled => {
-                        bail!("Người dùng đã huỷ «{label}». Không thực hiện thao tác này.")
+                        bail!("The user cancelled “{label}”. Do not perform this action.")
                     }
                     review => {
                         if review == crate::native::Review::Unavailable {
@@ -630,7 +643,7 @@ impl Action {
                             .unwrap_or_else(|poisoned| poisoned.into_inner()) =
                             Some(Instant::now());
                         Ok(format!(
-                            "Người dùng cho phép «{label}». Thực hiện đúng thao tác đó ở bước tiếp theo."
+                            "The user approved “{label}”. Perform exactly that action in the next step."
                         ))
                     }
                 };
@@ -638,33 +651,36 @@ impl Action {
             _ => {}
         }
         if matches!(self.action, Operation::Annotate | Operation::Draw) {
-            let display = display.context("Chưa xác định được màn hình.")?;
+            let display = display.context("Could not determine the screen.")?;
             let color = self.color.clone().unwrap_or_else(|| "yellow".into());
             if self.action == Operation::Annotate {
                 let text = self
                     .text
                     .as_deref()
                     .or(self.label.as_deref())
-                    .context("Thiếu nội dung ghi chú.")?;
+                    .context("Missing the note text.")?;
                 let (x, y) = to_screen(display, self.x, self.y)?;
                 let text: String = text.chars().take(600).collect();
                 crate::native::ui_ink(
                     &json!({"op": "text", "x": x, "y": y, "text": text, "color": color, "size": self.size}),
                 );
-                return Ok("Đã ghi chú lên màn hình.".into());
+                return Ok("Added a note to the screen.".into());
             }
-            let raw = self.points.as_deref().context("Thiếu các điểm cần vẽ.")?;
+            let raw = self
+                .points
+                .as_deref()
+                .context("Missing the points to draw.")?;
             let points = parse_points(raw)
                 .into_iter()
                 .map(|(x, y)| to_screen(display, Some(x), Some(y)).map(|(sx, sy)| vec![sx, sy]))
                 .collect::<Result<Vec<_>>>()?;
             if points.len() < 2 {
-                bail!("Nét vẽ cần ít nhất 2 điểm.");
+                bail!("A stroke needs at least 2 points.");
             }
             crate::native::ui_ink(
                 &json!({"op": "pen", "points": points, "color": color, "width": self.width}),
             );
-            return Ok("Đã vẽ lên màn hình.".into());
+            return Ok("Drew on the screen.".into());
         }
         // Scroll without coordinates: over the focused window on the shared display, not
         // wherever the user's pointer happens to be (often on Skydeck's own bar).
@@ -673,14 +689,14 @@ impl Action {
             Operation::Scroll | Operation::ScrollUp | Operation::ScrollDown
         ) && (self.x.is_none() || self.y.is_none())
         {
-            let display = display.context("Chưa xác định được màn hình.")?;
+            let display = display.context("Could not determine the screen.")?;
             let (x, y) = crate::native::front_window_center(
                 display.x,
                 display.y,
                 display.width,
                 display.height,
             )
-            .context("Không thấy cửa sổ cần cuộn trên màn hình chia sẻ. Gửi kèm x,y.")?;
+            .context("No window to scroll found on the shared screen. Include x,y.")?;
             let (dy, dx) = self.scroll_amount();
             crate::trace::line(format!(
                 "exec scroll without point → front window center ({x:.0},{y:.0})"
@@ -693,12 +709,12 @@ impl Action {
                 "",
                 stop,
             )?;
-            return Ok("Đã cuộn cửa sổ đang mở.".into());
+            return Ok("Scrolled the open window.".into());
         }
         if !last_frame.is_some_and(|at| at.elapsed() < Duration::from_secs(4)) {
-            bail!("Chưa có ảnh màn hình mới. Chờ khung hình kế tiếp.");
+            bail!("No new screenshot yet. Wait for the next frame.");
         }
-        let display = display.context("Chưa xác định được màn hình.")?;
+        let display = display.context("Could not determine the screen.")?;
         let label = self.label.as_deref().unwrap_or_default();
         let (x, y) = match self.point(display) {
             Ok(point) => point,
@@ -719,7 +735,7 @@ impl Action {
                             && p.1 < display.y + display.height
                     })
                     .with_context(|| {
-                        format!("Không thấy «{label}» trên màn hình. Gửi kèm toạ độ x,y.")
+                        format!("Could not find “{label}” on the screen. Include x,y coordinates.")
                     })?
             }
         };
@@ -731,7 +747,7 @@ impl Action {
             && !allowed_click(label)
             && !(confirmation_fresh(true) && !label.trim().is_empty())
         {
-            bail!("Thao tác quan trọng: gọi confirm trước (hoặc cần tên nút rõ ràng).");
+            bail!("Important action: call confirm first (or give a clear button name).");
         }
         let button = self.button.unwrap_or_default();
         let count = self
@@ -754,9 +770,9 @@ impl Action {
             Operation::Drag => mouse::ScreenAction::Drag {
                 button,
                 to: to_screen(display, self.to_x, self.to_y)
-                    .context("Thiếu điểm thả to_x,to_y cho drag.")?,
+                    .context("Missing the drop point to_x,to_y for drag.")?,
             },
-            _ => bail!("Thao tác không hợp lệ ở đây."),
+            _ => bail!("Invalid action here."),
         };
         let (x, y, snapped) = if clicks || self.action == Operation::Move {
             match refine(label, (x, y), display, stop) {
@@ -767,7 +783,7 @@ impl Action {
             (x, y, false)
         };
         crate::trace::line(format!(
-            "exec {:?} «{label}» model=({:?},{:?}) → screen=({x:.0},{y:.0}) snapped={snapped} display={} ({:.0}x{:.0}@{:.0},{:.0})",
+            "exec {:?} “{label}” model=({:?},{:?}) → screen=({x:.0},{y:.0}) snapped={snapped} display={} ({:.0}x{:.0}@{:.0},{:.0})",
             self.action,
             self.x,
             self.y,
@@ -783,15 +799,15 @@ impl Action {
                 button: mouse::Button::Right,
                 ..
             } => {
-                format!("Đã bấm chuột phải vào «{label}».")
+                format!("Right-clicked “{label}”.")
             }
-            mouse::ScreenAction::Click { count: 2, .. } => format!("Đã bấm đúp vào «{label}»."),
-            mouse::ScreenAction::Click { count: 3, .. } => format!("Đã bấm ba lần vào «{label}»."),
-            mouse::ScreenAction::Click { .. } => format!("Đã gửi cú bấm vào «{label}»."),
-            mouse::ScreenAction::Move => "Đã đưa chuột tới (hover).".into(),
-            mouse::ScreenAction::Scroll { .. } => "Đã cuộn.".into(),
-            mouse::ScreenAction::Press(_) => "Đang giữ chuột; dùng move rồi mouse_up.".into(),
-            mouse::ScreenAction::Drag { .. } => "Đã kéo thả.".into(),
+            mouse::ScreenAction::Click { count: 2, .. } => format!("Double-clicked “{label}”."),
+            mouse::ScreenAction::Click { count: 3, .. } => format!("Triple-clicked “{label}”."),
+            mouse::ScreenAction::Click { .. } => format!("Clicked “{label}”."),
+            mouse::ScreenAction::Move => "Moved the mouse (hover).".into(),
+            mouse::ScreenAction::Scroll { .. } => "Scrolled.".into(),
+            mouse::ScreenAction::Press(_) => "Holding the mouse; use move, then mouse_up.".into(),
+            mouse::ScreenAction::Drag { .. } => "Dragged and dropped.".into(),
         })
     }
 
@@ -827,7 +843,7 @@ fn refine(
     };
     if let Some(point) = crate::native::ax_locate(label, near.0, near.1).filter(|p| inside(*p)) {
         crate::trace::line(format!(
-            "ax snap «{label}» → ({:.0},{:.0})",
+            "ax snap “{label}” → ({:.0},{:.0})",
             point.0, point.1
         ));
         return Some(point);
@@ -1046,10 +1062,10 @@ fn begin_teams(
     state.teams_attempted = true;
     state.last_failed_teams = Some(intent);
     if stop.load(Ordering::Acquire) {
-        bail!("Phiên đã dừng.");
+        bail!("The session has stopped.");
     }
     if intent == TeamsIntent::Calendar && !desktop::trusted() {
-        bail!("Cấp quyền Điều khiển chuột cho Skydeck để mở Calendar.");
+        bail!("Grant Skydeck the mouse-control permission to open Calendar.");
     }
     let already_front = capture::teams_surface()?.is_some_and(|surface| surface.front);
     if !already_front {
@@ -1076,10 +1092,11 @@ fn begin_teams(
 fn teams_progress(intent: TeamsIntent) -> Update {
     Update::Action(
         match intent {
-            TeamsIntent::Focus => "Đang đưa Microsoft Teams ra trước…",
-            TeamsIntent::Calendar => "Đang đưa Teams ra trước và tìm Calendar…",
+            TeamsIntent::Focus => "Bringing Microsoft Teams to the front…",
+            TeamsIntent::Calendar => "Bringing Teams to the front and finding Calendar…",
         }
         .into(),
+        ActionState::Progress,
     )
 }
 
@@ -1118,15 +1135,15 @@ async fn advance_calendar(
     let result = if Instant::now() >= job.until {
         Some(Err(anyhow!(match (job.intent, job.clicked) {
             (TeamsIntent::Focus, _) =>
-                "Đã yêu cầu mở Teams, nhưng macOS chưa xác nhận cửa sổ ở trước.",
+                "Asked to open Teams, but macOS has not confirmed the window is in front.",
             (TeamsIntent::Calendar, true) =>
-                "Đã gửi cú bấm nhưng Teams chưa xác nhận tab Calendar đang mở.",
+                "Sent the click, but Teams has not confirmed the Calendar tab is open.",
             (TeamsIntent::Calendar, false) =>
-                "Không thấy icon Calendar trên Teams ở màn hình đang chia sẻ.",
+                "Could not find the Calendar icon in Teams on the shared screen.",
         })))
     } else if job.intent == TeamsIntent::Focus {
         match capture::teams_surface() {
-            Ok(Some(surface)) if surface.front => Some(Ok("Microsoft Teams đang ở trước.".into())),
+            Ok(Some(surface)) if surface.front => Some(Ok("Microsoft Teams is in front.".into())),
             Ok(_) => None,
             Err(error) => Some(Err(error)),
         }
@@ -1153,17 +1170,22 @@ async fn advance_calendar(
     match result {
         None => state.teams = Some(job),
         Some(result) => {
-            let (message, response) = match result {
+            let (message, response, outcome) = match result {
                 Ok(message) => {
                     state.last_failed_teams = None;
-                    (message.clone(), json!({"ok":true, "result":message}))
+                    (
+                        message.clone(),
+                        json!({"ok":true, "result":message}),
+                        ActionState::Done,
+                    )
                 }
                 Err(error) => (
                     error.to_string(),
                     json!({"ok":false, "error":error.to_string()}),
+                    ActionState::Failed,
                 ),
             };
-            notify(Update::Action(message));
+            notify(Update::Action(message, outcome));
             let Some(call_id) = job.call_id else {
                 return Ok(());
             };
@@ -1209,8 +1231,8 @@ fn press_teams_calendar() -> Option<Result<String>> {
         crate::native::ui_pointer(point.0, point.1, 1, "Calendar");
     }
     Some(Ok(match result {
-        crate::native::Press::Selected(_) => "Đã mở tab Calendar trong Teams.".into(),
-        _ => "Đã bấm Calendar trong Teams.".into(),
+        crate::native::Press::Selected(_) => "Opened the Calendar tab in Teams.".into(),
+        _ => "Clicked Calendar in Teams.".into(),
     }))
 }
 
@@ -1234,7 +1256,9 @@ fn locate_calendar(
         || surface.y + 70.0 < display.y
         || surface.y + 80.0 > display.y + display.height
     {
-        bail!("Thanh ứng dụng Teams ở màn hình khác. Hãy chia sẻ màn hình có Teams rồi thử lại.");
+        bail!(
+            "The Teams app bar is on another screen. Share the screen that has Teams and try again."
+        );
     }
     let image = image::load_from_memory(&STANDARD.decode(frame)?)?.into_rgb8();
     let view = View {
@@ -1248,7 +1272,7 @@ fn locate_calendar(
     };
     if target.active {
         return Ok(Some(
-            "Đã xác nhận Calendar đang mở trong Microsoft Teams.".into(),
+            "Confirmed Calendar is open in Microsoft Teams.".into(),
         ));
     }
     if !job.clicked {
@@ -1322,12 +1346,16 @@ async fn run(
     cancelled: Arc<AtomicBool>,
     provider: Provider,
 ) -> Result<()> {
-    notify(Update::Status("Đang chuẩn bị chia sẻ màn hình…".into()));
+    notify(Update::Status("Preparing to share the screen…".into()));
     let (_capture, mut input) = Capture::start()?;
     let mut state = State::default();
     timeout(Duration::from_secs(90), async {
         loop {
-            match input.recv().await.context("Luồng mic/màn hình đã đóng.")? {
+            match input
+                .recv()
+                .await
+                .context("The mic/screen stream has closed.")?
+            {
                 Media::Status(status) => notify(Update::Status(status)),
                 Media::Error(error) => bail!("{error}"),
                 Media::Video(packet) => state.latest_image = Some(packet),
@@ -1340,9 +1368,9 @@ async fn run(
         }
     })
     .await
-    .map_err(|_| anyhow!("Chưa chọn màn hình hoặc microphone trong hộp thoại macOS."))??;
+    .map_err(|_| anyhow!("No screen or microphone was chosen in the macOS dialog."))??;
     notify(Update::Status(format!(
-        "Đã chọn màn hình. Đang kết nối {}…",
+        "Screen selected. Connecting to {}…",
         provider.name()
     )));
     let mut socket = {
@@ -1352,7 +1380,7 @@ async fn run(
             tokio::select! {
                 result = &mut connecting => break result?,
                 _ = stop.changed() => return Ok(()),
-                next = input.recv() => match next.context("Luồng mic/màn hình đã đóng.")? {
+                next = input.recv() => match next.context("The mic/screen stream has closed.")? {
                     Media::Video(packet) => state.latest_image = Some(packet),
                     Media::Error(error) => bail!("{error}"),
                     Media::Display(display) => state.display = Some(display),
@@ -1369,7 +1397,7 @@ async fn run(
     loop {
         tokio::select! {
             _ = stop.changed() => break,
-            next = input.recv() => match next.context("Luồng mic/màn hình đã đóng.")? {
+            next = input.recv() => match next.context("The mic/screen stream has closed.")? {
                 Media::Error(error) => bail!("{error}"),
                 Media::Status(status) => notify(Update::Status(status)),
                 Media::Display(display) => {
@@ -1379,14 +1407,15 @@ async fn run(
                         // Coordinates from the old picture must not land on the new display.
                         state.latest_image = None;
                         state.last_frame = None;
-                        notify(Update::Status("Đang nghe và chia sẻ màn hình đang dùng".into()));
+                        notify(Update::Status("Listening and sharing the screen in use".into()));
                     }
                 }
                 Media::Audio(packet) => {
                     if !state.mic_ready {
                         state.mic_ready = true;
-                        notify(Update::Status(if state.frames > 0 { "Đang nghe và chia sẻ màn hình" }
-                            else { "Đang nghe. Chờ khung hình đầu…" }.into()));
+                        notify(Update::Listening);
+                        notify(Update::Status(if state.frames > 0 { "Listening and sharing the screen" }
+                            else { "Listening. Waiting for the first frame…" }.into()));
                     }
                     let level = mic_level(&packet);
                     if (level - state.level).abs() >= 0.02 {
@@ -1415,7 +1444,7 @@ async fn run(
                         || state.teams.is_some();
                     if wanted && state.send_frame(&mut socket).await? {
                         if state.frames == 1 && state.mic_ready {
-                            notify(Update::Status("Đang nghe và chia sẻ màn hình".into()));
+                            notify(Update::Status("Listening and sharing the screen".into()));
                         }
                         notify(state.counts());
                     }
@@ -1441,7 +1470,7 @@ async fn run(
             }
             _ = interval.tick() => {
                 if !state.mic_ready && started.elapsed() > Duration::from_secs(30) {
-                    bail!("Micro chưa bắt đầu gửi dữ liệu. Kiểm tra hộp thoại quyền của macOS.");
+                    bail!("The microphone has not started sending data. Check the macOS permission dialog.");
                 }
                 if (state.recent_input() || state.audio_gate.active) && state.pending.is_none()
                     && state.last_frame.is_some_and(|at| at.elapsed() > Duration::from_secs(2))
@@ -1460,7 +1489,7 @@ async fn run(
                     if state.sent_frame_number <= pending.after {
                         for item in pending.response["toolResponse"]["functionResponses"].as_array_mut().into_iter().flatten() {
                             if item["response"]["ok"] == true {
-                                item["response"]["result"] = "Đã gửi thao tác. Chưa có ảnh mới để xác nhận kết quả.".into();
+                                item["response"]["result"] = "Action sent. No new screenshot yet to confirm the result.".into();
                             }
                         }
                     }
@@ -1482,7 +1511,7 @@ async fn handle_incoming(
     cancelled: &AtomicBool,
 ) -> Result<()> {
     if incoming.get("goAway").is_some() {
-        bail!("Gemini Live đã yêu cầu kết thúc phiên. Bạn có thể mở phiên mới.");
+        bail!("Gemini Live asked to end the session. You can start a new one.");
     }
     if let Some(tokens) = incoming
         .pointer("/usageMetadata/totalTokenCount")
@@ -1571,16 +1600,16 @@ async fn handle_incoming(
             }
             state.seen.insert(id.to_owned());
             let result = if name != "desktop" {
-                Err(anyhow!("Tool không được hỗ trợ."))
+                Err(anyhow!("Unsupported tool."))
             } else if !state.request_open() {
-                Err(anyhow!("Chưa nhận được yêu cầu mới từ người dùng."))
+                Err(anyhow!("No new request from the user yet."))
             } else if state.pending.is_some()
                 || state.teams.is_some()
                 || changed
                 || state.actions >= MAX_ACTIONS_PER_REQUEST
             {
                 Err(anyhow!(
-                    "Chờ ảnh tiếp theo hoặc yêu cầu mới trước khi thao tác thêm."
+                    "Wait for the next screenshot or a new request before acting further."
                 ))
             } else {
                 state.actions += 1;
@@ -1612,7 +1641,7 @@ async fn handle_incoming(
                 match serde_json::from_value::<Action>(args) {
                     Ok(action) => match teams_intent_for_action(state, &action) {
                         Ok(Some(_)) if state.teams_attempted => {
-                            Err(anyhow!("Đã xử lý yêu cầu Teams trong lượt này."))
+                            Err(anyhow!("The Teams request was already handled this turn."))
                         }
                         Ok(Some(intent)) => match begin_teams(state, intent, Some(id), cancelled) {
                             Ok(()) => {
@@ -1625,7 +1654,7 @@ async fn handle_incoming(
                         Ok(None) => action.execute(state.display, state.last_frame, cancelled),
                         Err(error) => Err(error),
                     },
-                    Err(_) => Err(anyhow!("Toạ độ hoặc thao tác không hợp lệ.")),
+                    Err(_) => Err(anyhow!("Invalid coordinates or action.")),
                 }
             };
             crate::trace::line(match &result {
@@ -1634,14 +1663,14 @@ async fn handle_incoming(
             });
             let response = match result {
                 Ok(message) => {
-                    notify(Update::Action(message.clone()));
+                    notify(Update::Action(message.clone(), ActionState::Done));
                     state.last_action = Some(Instant::now());
                     changed = true;
                     json!({"ok": true, "result": message})
                 }
                 Err(error) => {
                     let message = error.to_string();
-                    notify(Update::Action(message.clone()));
+                    notify(Update::Action(message.clone(), ActionState::Failed));
                     json!({"ok": false, "error": message})
                 }
             };
@@ -1665,7 +1694,7 @@ async fn handle_incoming(
             notify(Update::ResetOutput);
             match begin_teams(state, intent, None, cancelled) {
                 Ok(()) => notify(teams_progress(intent)),
-                Err(error) => notify(Update::Action(error.to_string())),
+                Err(error) => notify(Update::Action(error.to_string(), ActionState::Failed)),
             }
         }
         state.needs_input_reset = true;
@@ -1679,7 +1708,7 @@ async fn handle_incoming(
 /// (coordinates 0–1000). Diagnostic for the input layer: `skydeck act '{"action":"scroll","dy":-400}'`.
 pub fn act_cli(json: &str) -> Result<()> {
     // One action or an array run in order in this process (holds span the array).
-    let value: Value = serde_json::from_str(json).context("JSON thao tác không hợp lệ.")?;
+    let value: Value = serde_json::from_str(json).context("Invalid action JSON.")?;
     let steps = match value {
         Value::Array(items) => items,
         single => vec![single],
@@ -1695,7 +1724,7 @@ pub fn act_cli(json: &str) -> Result<()> {
     let stop = AtomicBool::new(false);
     let mut failure = None;
     for step in steps {
-        let action: Action = serde_json::from_value(step).context("Thao tác không hợp lệ.")?;
+        let action: Action = serde_json::from_value(step).context("Invalid action.")?;
         match action.execute(Some(display), Some(Instant::now()), &stop) {
             Ok(message) => println!("{:?}: {message}", action.action),
             Err(error) => {
@@ -1749,9 +1778,10 @@ fn drive_cli(prompt: &str, seconds: u64) -> Result<()> {
                 let at = started.elapsed().as_secs_f32();
                 let line = match &update {
                     Update::Status(text) => format!("status  {text}"),
+                    Update::Listening => "status  (listening)".into(),
                     Update::Input(text) => format!("input   {text}"),
                     Update::Output(text) => format!("output  {text}"),
-                    Update::Action(text) => format!("ACTION  {text}"),
+                    Update::Action(text, _) => format!("ACTION  {text}"),
                     Update::Tokens(n) => format!("tokens  {n}"),
                     Update::End(error) => format!("end     {error:?}"),
                     Update::Counters { audio, frames } => {
@@ -1761,7 +1791,7 @@ fn drive_cli(prompt: &str, seconds: u64) -> Result<()> {
                 };
                 println!("{at:6.2}s {line}");
                 if let Update::Status(text) = &update
-                    && text.contains("Đang nghe")
+                    && text.contains("Listening")
                     && !sent
                 {
                     session.send_text(prompt.to_owned())?;
@@ -1786,7 +1816,7 @@ pub fn smoke(pcm: &str, jpg: &str) -> Result<()> {
     let pcm = std::fs::read(pcm)?;
     let jpg = std::fs::read(jpg)?;
     if pcm.is_empty() || !pcm.len().is_multiple_of(2) || !jpg.starts_with(&[0xff, 0xd8]) {
-        bail!("Smoke test cần PCM 16-bit thô 16 kHz và một ảnh JPEG.");
+        bail!("The smoke test needs raw 16 kHz 16-bit PCM and a JPEG image.");
     }
     runtime()?.block_on(async {
         timeout(Duration::from_secs(35), async {
@@ -1822,7 +1852,7 @@ pub fn smoke(pcm: &str, jpg: &str) -> Result<()> {
                 let value: Value = match message {
                     Message::Text(text) => serde_json::from_str(text.as_str())?,
                     Message::Binary(data) => serde_json::from_slice(&data)?,
-                    Message::Close(frame) => bail!("Gemini Live đóng smoke test: {:?}", frame.map(|frame| frame.code)),
+                    Message::Close(frame) => bail!("Gemini Live closed the smoke test: {:?}", frame.map(|frame| frame.code)),
                     _ => continue,
                 };
                 if let Some(text) = value.pointer("/serverContent/inputTranscription/text").and_then(Value::as_str) {
@@ -1837,10 +1867,10 @@ pub fn smoke(pcm: &str, jpg: &str) -> Result<()> {
                 }
                 if command.is_some() && !transcript.trim().is_empty() { return Ok::<(), anyhow::Error>(()); }
                 if value.pointer("/serverContent/turnComplete").and_then(Value::as_bool) == Some(true) {
-                    bail!("Gemini kết thúc mà chưa gọi chuột. Transcript: {transcript}; phản hồi: {reply}");
+                    bail!("Gemini finished without calling the mouse. Transcript: {transcript}; reply: {reply}");
                 }
             }
-            bail!("Luồng smoke test đã đóng.")
+            bail!("The smoke-test stream has closed.")
         };
         {
             tokio::pin!(probe);
@@ -1851,8 +1881,8 @@ pub fn smoke(pcm: &str, jpg: &str) -> Result<()> {
             }
         }
         }
-        let command = command.context("Gemini không trả tool call.")?;
-        let id = command.get("id").and_then(Value::as_str).context("Tool call thiếu ID.")?;
+        let command = command.context("Gemini returned no tool call.")?;
+        let id = command.get("id").and_then(Value::as_str).context("Tool call is missing an ID.")?;
         sink.send(Message::text(json!({"toolResponse": {"functionResponses": [{
             "id": id, "name": "desktop", "response": {"ok": true, "result": "Dry-run fixture click accepted."}
         }]}}).to_string())).await?;
@@ -1872,11 +1902,11 @@ pub fn smoke(pcm: &str, jpg: &str) -> Result<()> {
                 break;
             }
         }
-        if !completed { bail!("Gemini chưa xác nhận hoàn tất lượt sau khi nhận kết quả thao tác."); }
+        if !completed { bail!("Gemini did not confirm the turn completed after receiving the action result."); }
         println!("{}", json!({"setup_ms": connected_ms, "tool_ms": first_tool_ms, "transcript": transcript,
             "tool": command.get("args"), "completed_after_tool": completed, "tokens": tokens}));
         Ok(())
-        }).await.map_err(|_| anyhow!("Smoke test Gemini Live quá thời gian chờ."))?
+        }).await.map_err(|_| anyhow!("The Gemini Live smoke test timed out."))?
     })
 }
 

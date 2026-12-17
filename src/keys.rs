@@ -1,5 +1,5 @@
 //! API keys for the three engines. Order: the key saved in Skydeck's own Keychain item
-//! (Settings → Khoá API), then the environment variable, then legacy Keychain items
+//! (Settings → API Keys), then the environment variable, then legacy Keychain items
 //! other tools on this Mac already use (read only; never overwritten).
 
 use anyhow::{Context, Result, bail};
@@ -116,7 +116,7 @@ pub fn lookup(service: Service) -> Option<(String, Source)> {
 pub fn get(service: Service) -> Result<String> {
     lookup(service).map(|(key, _)| key).with_context(|| {
         format!(
-            "Chưa có key {}. Mở Cài đặt (⋯) → Khoá API để nhập.",
+            "No {} key yet. Open Settings (⋯) → API Keys to add one.",
             service.name()
         )
     })
@@ -141,8 +141,8 @@ pub fn status() -> Value {
             Some((key, source)) => {
                 let (label, own) = match source {
                     Source::Skydeck => ("Skydeck (Keychain)".to_owned(), true),
-                    Source::Env(name) => (format!("biến môi trường {name}"), false),
-                    Source::Keychain(name) => (format!("Keychain «{name}»"), false),
+                    Source::Env(name) => (format!("environment variable {name}"), false),
+                    Source::Keychain(name) => (format!("Keychain “{name}”"), false),
                 };
                 // Full value too: the Settings window shows it masked, revealable on demand.
                 // It stays in this process (Rust → Swift callback), never in logs.
@@ -174,13 +174,13 @@ pub fn test(service: Service) -> Result<String> {
     };
     let response = request
         .send()
-        .with_context(|| format!("Không kết nối được {}.", service.name()))?;
+        .with_context(|| format!("Could not connect to {}.", service.name()))?;
     let status = response.status();
     match status.as_u16() {
-        200..=299 => Ok("Key hợp lệ.".into()),
-        400 | 401 | 403 => bail!("Key bị từ chối ({status})."),
-        429 => bail!("Key hợp lệ nhưng đang hết hạn mức (429)."),
-        _ => bail!("{} trả {status}.", service.name()),
+        200..=299 => Ok("Key is valid.".into()),
+        400 | 401 | 403 => bail!("Key was rejected ({status})."),
+        429 => bail!("The key is valid but its quota is exhausted (429)."),
+        _ => bail!("{} returned {status}.", service.name()),
     }
 }
 

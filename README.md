@@ -1,27 +1,48 @@
-# Skydeck
+<p align="center">
+  <img src="docs/logo.png" width="128" alt="Skydeck logo">
+</p>
 
-**A voice-driven copilot for your Mac.** Say (or type) what you want done. Skydeck looks at the screen and does it: opens apps, clicks, types, scrolls, drags, and leaves notes on screen to show you things.
+<h1 align="center">Skydeck</h1>
 
-The core is written in Rust, with a native SwiftUI interface in the Liquid Glass style. Live mode runs on **OpenAI Realtime** or **Gemini Live**. The action set follows OpenAI's Skydive.
+<p align="center">
+  <strong>A voice-driven copilot for your Mac.</strong><br>
+  Say what you want done. Skydeck watches the screen and does it for you.
+</p>
 
-![macOS 14+](https://img.shields.io/badge/macOS-14%2B-black?logo=apple)
-![Rust](https://img.shields.io/badge/Rust-2024-orange?logo=rust)
-![Swift](https://img.shields.io/badge/SwiftUI-native-F05138?logo=swift&logoColor=white)
-![Version](https://img.shields.io/badge/version-0.5.0-blue)
+<p align="center">
+  <img src="https://img.shields.io/badge/macOS-14%2B-black?logo=apple" alt="macOS 14+">
+  <img src="https://img.shields.io/badge/Rust-2024-orange?logo=rust" alt="Rust 2024">
+  <img src="https://img.shields.io/badge/SwiftUI-native-F05138?logo=swift&logoColor=white" alt="SwiftUI">
+  <img src="https://img.shields.io/badge/version-0.5.0-blue" alt="Version 0.5.0">
+</p>
 
 <p align="center">
   <img src="docs/composer.png" width="560" alt="Skydeck command bar">
 </p>
-<p align="center">
-  <img src="docs/settings.png" width="720" alt="Settings window">
-</p>
 
-> The app's interface is in Vietnamese. Voice commands work in Vietnamese or English.
+## About
+
+Skydeck is a desktop agent for macOS. Press **⌥Space**, say something like *"open Teams, go to the calendar and find the weekly meeting"*, and it shares your screen and microphone with a realtime AI model (**OpenAI Realtime** or **Gemini Live**). The model answers with actions, and Skydeck runs them for real: it opens apps, clicks, types, scrolls, drags, holds keys, and draws notes on screen to point things out.
+
+The idea comes from OpenAI's **Skydive**. Skydeck uses the same kind of action set (move, click, drag, scroll, hold, release, confirm, on-screen ink), but runs on public realtime APIs with your own keys. It adds safety rails such as snapping clicks to real controls through the Accessibility API and a confirm countdown before sending, deleting or buying.
+
+Under the hood:
+
+- **Rust core:** session logic, input synthesis, safety rules.
+- **Native SwiftUI shell:** the Liquid Glass command bar, an animated orb, an agent cursor that flies to each click, a glowing screen edge while it works, and a full Settings window.
+- **Swift bridge:** ScreenCaptureKit for the screen, AVAudioEngine for the microphone, Accessibility and Vision for finding controls, and the Keychain for API keys.
+
+Skydeck understands both English and Vietnamese commands, and also handles Vietnamese typing correctly.
+
+<p align="center">
+  <img src="docs/settings.png" width="720" alt="Skydeck Settings window">
+</p>
 
 ---
 
 ## Contents
 
+- [About](#about)
 - [Features](#features)
 - [Quick start](#quick-start)
 - [Keys and permissions](#keys-and-permissions)
@@ -39,7 +60,7 @@ The core is written in Rust, with a native SwiftUI interface in the Liquid Glass
 
 | | |
 |---|---|
-| 🎙️ **Live** | Speak naturally. The model listens and watches the screen, then acts. |
+| 🎙️ **Live** | Speak naturally, in English or Vietnamese. The model listens and watches the screen, then acts. |
 | 🖱️ **Full input control** | Click (left, right, middle; single, double, triple), hover, vertical and horizontal scroll, drag and drop, window resize, held keys, shortcuts, Unicode typing with Vietnamese diacritics, and system actions such as Spotlight and Mission Control. |
 | 🎯 **Accurate clicks** | Model coordinates snap to the named control via Accessibility, then OCR (Vision). |
 | ✋ **Confirm before it matters** | Before sending, deleting or buying, Skydeck shows a countdown: **Tab** acts now, **Esc** cancels. |
@@ -67,7 +88,7 @@ The command bar appears at the top of the screen. Click **⚙** (or press **⌘,
 
 ### API keys
 
-Open **Settings → API keys** (*Khoá API*), paste a key and click **Save**. Skydeck tests the key right after saving it.
+Open **Settings → API Keys**, paste a key and click **Save**. Skydeck tests the key right after saving it.
 
 | Engine | Used for | Get a key |
 |---|---|---|
@@ -91,7 +112,7 @@ The key field shows the key currently in use, masked. 👁 reveals it and ⧉ co
 | **Accessibility** | Click, type, drag and read control names |
 | **Microphone** | Hear spoken commands |
 
-**Settings → Permissions** (*Quyền*) has a button to request each permission and a shortcut to the matching System Settings pane. The status updates as soon as you grant a permission.
+**Settings → Permissions** has a button to request each permission and a shortcut to the matching System Settings pane. The status updates as soon as you grant a permission.
 
 ## Usage
 
@@ -121,7 +142,7 @@ Examples:
 ### Two modes
 
 - **Live** listens and watches continuously, and can carry out multi-step tasks. The engine is OpenAI Realtime (`gpt-realtime-2.1`; override with `SKYDECK_OPENAI_MODEL`) or Gemini Live.
-- **Local** (*Cục bộ*) takes short typed commands and plans them with DeepSeek; speech goes through Apple Speech. Use it for simple commands such as opening an app or checking your next meeting.
+- **Local** takes short typed commands and plans them with DeepSeek; speech goes through Apple Speech. Use it for simple commands such as opening an app or checking your next meeting.
 
 ## Actions
 
@@ -249,4 +270,5 @@ cargo clippy --release --locked -- -D warnings
 ## License
 
 - Source code: © Hao Nguyen. No open-source license has been chosen yet.
+- App icon: drawn in code by `scripts/make-icon.swift` (rerun it to regenerate `assets/icon/skydeck-1024.png`).
 - Google Sans Flex font: [SIL Open Font License 1.1](assets/fonts/OFL.txt). "Google Sans" is a trademark of Google LLC.

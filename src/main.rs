@@ -32,10 +32,10 @@ fn run() -> Result<()> {
         Some("live-smoke") => {
             let pcm = args
                 .next()
-                .ok_or_else(|| anyhow::anyhow!("Thiếu file PCM 16 kHz."))?;
+                .ok_or_else(|| anyhow::anyhow!("Missing 16 kHz PCM file."))?;
             let jpg = args
                 .next()
-                .ok_or_else(|| anyhow::anyhow!("Thiếu ảnh JPEG."))?;
+                .ok_or_else(|| anyhow::anyhow!("Missing JPEG image."))?;
             live::smoke(&pcm, &jpg)
         }
         Some("request-screen") => {
@@ -49,14 +49,14 @@ fn run() -> Result<()> {
         Some("live-run") => {
             let prompt = args
                 .next()
-                .ok_or_else(|| anyhow::anyhow!("Thiếu câu lệnh."))?;
+                .ok_or_else(|| anyhow::anyhow!("Missing command."))?;
             let seconds = args.next().and_then(|s| s.parse().ok()).unwrap_or(45);
             live::run_cli(&prompt, seconds)
         }
         Some("act") => {
             let json = args
                 .next()
-                .ok_or_else(|| anyhow::anyhow!("Thiếu JSON thao tác."))?;
+                .ok_or_else(|| anyhow::anyhow!("Missing action JSON."))?;
             live::act_cli(&json)
         }
         Some("native-path") => {
@@ -65,7 +65,7 @@ fn run() -> Result<()> {
         }
         Some("--help") => {
             println!(
-                "Skydeck\n  skydeck              giao diện glass (mặc định)\n  skydeck --classic    giao diện egui cũ\n  skydeck run [--model] [--plan] \"lệnh\"\n  skydeck act '<json>'   chạy một thao tác Live (chẩn đoán)\n  skydeck live-run \"lệnh\" [giây]\n  skydeck doctor"
+                "Skydeck\n  skydeck              glass UI (default)\n  skydeck --classic    old egui UI\n  skydeck run [--model] [--plan] \"command\"\n  skydeck act '<json>'   run a Live action (diagnostics)\n  skydeck live-run \"command\" [seconds]\n  skydeck doctor"
             );
             Ok(())
         }
@@ -73,7 +73,7 @@ fn run() -> Result<()> {
             let mode = std::env::args().nth(1).unwrap_or_default();
             let path = args
                 .next()
-                .ok_or_else(|| anyhow::anyhow!("Thiếu đường dẫn file audio."))?;
+                .ok_or_else(|| anyhow::anyhow!("Missing audio file path."))?;
             let locale = args.next().unwrap_or_else(|| "vi-VN".into());
             let transcript = native::voice_file(&path, &locale)?;
             if mode == "voice-plan" {
@@ -96,10 +96,10 @@ fn run() -> Result<()> {
         Some("locate-image") => {
             let path = args
                 .next()
-                .ok_or_else(|| anyhow::anyhow!("Thiếu đường dẫn ảnh."))?;
+                .ok_or_else(|| anyhow::anyhow!("Missing image path."))?;
             let label = args
                 .next()
-                .ok_or_else(|| anyhow::anyhow!("Thiếu nhãn cần tìm."))?;
+                .ok_or_else(|| anyhow::anyhow!("Missing label to search for."))?;
             let reading = native::scan_file(&path)?;
             let (x, y) = mouse::resolve(&reading.labels, &label)?;
             println!("{}", serde_json::json!({"x": x, "y": y, "label": label}));
@@ -114,11 +114,11 @@ fn run() -> Result<()> {
                     "--model" => model = true,
                     "--plan" => plan = true,
                     _ if prompt.is_none() => prompt = Some(arg),
-                    _ => bail!("Dùng --help để xem cú pháp."),
+                    _ => bail!("Use --help to see the syntax."),
                 }
             }
             let Some(prompt) = prompt else {
-                bail!("Thiếu câu lệnh.")
+                bail!("Missing command.")
             };
             let result =
                 agent::Engine::new()?.run(&prompt, model, plan, false, &AtomicBool::new(false))?;
@@ -128,6 +128,6 @@ fn run() -> Result<()> {
             }
             Ok(())
         }
-        Some(_) => bail!("Dùng --help để xem cú pháp."),
+        Some(_) => bail!("Use --help to see the syntax."),
     }
 }
